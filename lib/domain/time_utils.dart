@@ -67,7 +67,7 @@ const monthsNominative = [
 const int _weekMs = 7 * 86400000;
 
 String weekTypeFor(DateTime date, String? semesterStart) {
-  final start = (semesterStart != null ? parseYmd(semesterStart) : null) ?? DateTime.utc(date.year, 9, 1);
+  final start = (semesterStart != null ? parseYmd(semesterStart) : null) ?? DateTime.utc(date.month >= 9 ? date.year : date.year - 1, 9, 1);
   final weeks = (startOfIsoWeek(date).difference(startOfIsoWeek(start)).inMilliseconds / _weekMs).round();
   return weeks.abs() % 2 == 0 ? 'UPPER' : 'LOWER';
 }

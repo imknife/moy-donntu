@@ -4,7 +4,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../domain/brand.dart';
+import '../domain/directory.dart';
 import '../domain/models.dart';
+import '../domain/planned.dart';
+import '../domain/subject_card.dart';
 import 'ace_client.dart';
 import 'api.dart';
 import 'auth.dart';
@@ -16,9 +19,12 @@ import 'resources.dart';
 import 'native_bridge.dart';
 import 'schedule_model.dart';
 import 'secret_store.dart';
+import 'share_files.dart';
 import 'seed_store.dart';
 import 'specs.dart';
 import 'store.dart';
+import 'teacher_package.dart';
+import 'updater.dart';
 
 Features withFeatureOverrides(Features served) {
   var f = served;
@@ -47,6 +53,7 @@ class AppController {
     AceClient? ace,
     MaterialFiles? files,
     NativeBridge? native,
+    this.sharing = const PlatformSharing(),
   })  : native = native ?? const NoNativeBridge(),
         model = ValueNotifier(null),
         groups = ValueNotifier(groups),
@@ -56,6 +63,7 @@ class AppController {
     final recordStore = records ?? MemoryRecords();
     final apiClient = api ?? ApiClient(null);
     hub = ResourceHub(api: apiClient, records: recordStore, seed: SeedStore(bytes));
+    updates = UpdateService(native: this.native, prefs: store.prefs, apiUrl: apiClient.baseUrl);
     auth = AuthService(
       ace: ace ?? AceClient(baseUrl: AppConfig.aceUrl, secrets: secretStore, records: recordStore),
       secrets: secretStore,
@@ -68,17 +76,81 @@ class AppController {
       names.addAll(loaded.names);
       model.value = _makeModel();
     }
+    store.own.addListener(_onOwn);
+    store.subjects.addListener(_onSubjects);
+    store.prefs.addListener(_syncTeacher);
+    model.addListener(_onTeacher);
+    _syncTeacher();
+  }
+
+  ScheduleModel teacherModelOf(String name, List<SharedLesson> lessons) {
+    return ScheduleModel(pkg: teacherPackage(name, lessons, model.value?.pkg, planned: book.forTeacher(name)), subgroup: 0, names: names, nowInstant: clock.now());
+  }
+
+  void _onOwn() {
+    if (_loaded != null) model.value = _makeModel();
+  }
+
+  Set<String> _hidden = const {};
+
+  void _onSubjects() {
+    if (setEquals(_hidden, hiddenSubjects(store.subjects.value))) return;
+    if (_loaded != null) model.value = _makeModel();
+  }
+
+  GroupPackage decorate(GroupPackage pkg) {
+    if (pkg.code != store.selection.value.group) return book.apply(pkg);
+    final hidden = hiddenSubjects(store.subjects.value);
+    _hidden = hidden;
+    final visible = hidden.isEmpty
+        ? pkg
+        : pkg.copyWith(
+            lessons: [for (final l in pkg.lessons) if (!hidden.contains(l.subject)) l],
+            overrides: [for (final o in pkg.overrides) if (!hidden.contains(o.lesson?.subject)) o],
+          );
+    return book.apply(visible, own: store.own.value);
+  }
+
+  ScheduleModel modelOf(GroupPackage pkg, {int subgroup = 0}) => ScheduleModel(pkg: decorate(pkg), subgroup: subgroup, names: names, nowInstant: clock.now());
+
+  void _syncTeacher() {
+    final name = store.prefs.value.activeTeacher;
+    if (name == _teacherName) return;
+    _teacherResource?.removeListener(_onTeacher);
+    _teacherName = name;
+    _teacherSignature = 0;
+    teacherModel.value = null;
+    if (name.isEmpty) {
+      _teacherResource = null;
+      return;
+    }
+    _teacherResource = hub.watch(teacherScheduleSpec(name))..addListener(_onTeacher);
+    _onTeacher();
+  }
+
+  void _onTeacher() {
+    final lessons = _teacherResource?.value.data;
+    if (lessons == null || _teacherName.isEmpty) return;
+    final base = model.value?.pkg;
+    final signature = Object.hash(base?.semesterStart, base?.calendar?.holidays.length, Object.hashAll([for (final l in lessons) Object.hash(l.day, l.num, l.week, l.subgroup, l.subject, l.kind, Object.hashAll(l.rooms), Object.hashAll(l.groups))]));
+    if (signature == _teacherSignature && teacherModel.value != null) return;
+    _teacherSignature = signature;
+    teacherModel.value = teacherModelOf(_teacherName, lessons);
   }
 
   final AppStore store;
   final SeedBytes bytes;
+  late final SessionBook book = bytes.sessionBook;
   final ValueNotifier<List<GroupInfo>> groups;
   final ValueNotifier<ScheduleModel?> model;
+  final ValueNotifier<ScheduleModel?> teacherModel = ValueNotifier(null);
   final MskClock clock;
   final MaterialFiles files;
   final NativeBridge native;
+  final Sharing sharing;
   late final ResourceHub hub;
   late final AuthService auth;
+  late final UpdateService updates;
   final Map<String, String> names = {};
   final ValueNotifier<Features> features = ValueNotifier(withFeatureOverrides(const Features()));
   final ValueNotifier<BrandPreset> brand = ValueNotifier(brandFor(null));
@@ -88,13 +160,11 @@ class AppController {
   LoadedGroup? _loaded;
   Timer? _timer;
   Resource<GroupPackage>? _watched;
+  Resource<List<SharedLesson>>? _teacherResource;
+  String _teacherName = '';
+  int _teacherSignature = 0;
 
-  ScheduleModel _makeModel() => ScheduleModel(
-        pkg: _loaded!.pkg,
-        subgroup: store.selection.value.subgroup,
-        names: names,
-        nowInstant: clock.now(),
-      );
+  ScheduleModel _makeModel() => modelOf(_loaded!.pkg, subgroup: store.selection.value.subgroup);
 
   void startClock() {
     _timer?.cancel();
@@ -108,6 +178,7 @@ class AppController {
   void stopClock() => _timer?.cancel();
 
   Future<void> start() async {
+    unawaited(hub.records.removePrefix('public:/rooms/'));
     await _restoreFromCache();
     await auth.restore();
     if (session.value != null) {
@@ -132,6 +203,7 @@ class AppController {
       if (list != null && list.isNotEmpty) groups.value = list;
     });
     bindPackage();
+    unawaited(updates.check());
   }
 
   void warmDirectories() {
@@ -161,17 +233,32 @@ class AppController {
     if (pkg == null || pkg.code != store.selection.value.group) return;
     final current = _loaded;
     if (current != null && pkg.code == current.pkg.code && pkg.contentHash == current.pkg.contentHash && pkg.updatedAt == current.pkg.updatedAt) return;
+    if (current != null && pkg.code == current.pkg.code && _older(pkg, current.pkg)) return;
     _loaded = LoadedGroup(pkg: pkg, names: current?.names ?? names);
     model.value = _makeModel();
+  }
+
+  bool _older(GroupPackage a, GroupPackage b) {
+    final left = DateTime.tryParse(a.updatedAt), right = DateTime.tryParse(b.updatedAt);
+    return left != null && right != null && left.isBefore(right);
   }
 
   Future<void> chooseGroup(String code, {int? subgroup}) async {
     final loaded = await _loadLocal(code);
     _loaded = loaded;
     store.setGroup(code, subgroup ?? (code == store.selection.value.group ? store.selection.value.subgroup : 0));
-    if (store.prefs.value.activeTeacher.isNotEmpty) store.setPrefs((p) => p.copyWith(activeTeacher: ''));
+    if (store.prefs.value.activeTeacher.isNotEmpty) store.setPrefs((p) => p.copyWith(activeTeacher: '', lastTeacher: p.activeTeacher));
     model.value = _makeModel();
     bindPackage();
+  }
+
+  void showTeacherMode(bool teacher) {
+    final prefs = store.prefs.value;
+    if (!teacher && prefs.activeTeacher.isNotEmpty) {
+      store.setPrefs((p) => p.copyWith(activeTeacher: '', lastTeacher: p.activeTeacher));
+    } else if (teacher && prefs.activeTeacher.isEmpty && prefs.lastTeacher.isNotEmpty) {
+      store.setPrefs((p) => p.copyWith(activeTeacher: p.lastTeacher));
+    }
   }
 
   Future<LoadedGroup> _loadLocal(String code) async {
@@ -185,21 +272,46 @@ class AppController {
     }
   }
 
+  List<String> get ownSubjects => {for (final l in _loaded?.pkg.lessons ?? const <Lesson>[]) l.subject}.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
   void chooseSubgroup(int subgroup) {
     if (_loaded == null || subgroup == store.selection.value.subgroup) return;
     store.setSubgroup(subgroup);
     model.value = _makeModel();
   }
 
-  Future<void> refreshAll() async {
+  Future<void> restoreBackup(Map<String, String> data) async {
+    await store.importAll(data);
+    final code = store.selection.value.group;
+    if (code.isEmpty) return;
+    _loaded = await _loadLocal(code);
+    model.value = _makeModel();
+    bindPackage();
+  }
+
+  Future<bool> refreshAll() async {
+    final group = store.selection.value.group;
+    final groupList = hub.watch(groupsSpec(), refresh: false);
     await Future.wait([
-      for (final r in [hub.watch(featuresSpec(), refresh: false), hub.watch(groupsSpec(), refresh: false)]) r.refresh(),
-      if (_watched != null) _watched!.refresh(),
+      groupList.refresh(),
+      hub.watch(featuresSpec(), refresh: false).refresh(),
+      hub.watch(teacherNamesSpec(), refresh: false).refresh(),
+      if (group.isNotEmpty) hub.watch(changesSpec(group), refresh: false).refresh(),
+      ?_watched?.refresh(),
+      ?_teacherResource?.refresh(),
     ]);
+    final main = _watched?.value ?? groupList.value;
+    return hub.api.enabled && main.error == null && !main.offline;
   }
 
   void dispose() {
+    store.own.removeListener(_onOwn);
+    store.subjects.removeListener(_onSubjects);
+    store.prefs.removeListener(_syncTeacher);
+    model.removeListener(_onTeacher);
+    _teacherResource?.removeListener(_onTeacher);
     _timer?.cancel();
+    updates.dispose();
     clock.dispose();
   }
 }

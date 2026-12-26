@@ -30,3 +30,24 @@ ReminderModel reminderModel(String date, String start, String value, int nowMill
   if (trigger <= nowMillis) return const ReminderModel.invalid('Время напоминания уже прошло. Уменьшите интервал или выберите будущую пару');
   return ReminderModel.valid(minutes, trigger);
 }
+
+class SetReminder {
+  const SetReminder({required this.id, required this.at, required this.title, required this.body});
+  final int id;
+  final int at;
+  final String title;
+  final String body;
+
+  factory SetReminder.fromJson(Map<String, dynamic> j) =>
+      SetReminder(id: (j['id'] as num).toInt(), at: (j['at'] as num).toInt(), title: j['title'] as String? ?? '', body: j['body'] as String? ?? '');
+
+  Map<String, dynamic> toJson() => {'id': id, 'at': at, 'title': title, 'body': body};
+}
+
+int stableId(String text) {
+  var hash = 0x811C9DC5;
+  for (final unit in text.codeUnits) {
+    hash = ((hash ^ unit) * 0x01000193) & 0xFFFFFFFF;
+  }
+  return hash & 0xFFFF;
+}

@@ -45,8 +45,9 @@ class _DerivedState<T> extends State<Derived<T>> {
 }
 
 class Tap extends StatefulWidget {
-  const Tap({super.key, required this.onTap, required this.child, this.label});
+  const Tap({super.key, required this.onTap, required this.child, this.label, this.onLongPress});
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final Widget child;
   final String? label;
 
@@ -71,6 +72,7 @@ class _TapState extends State<Tap> {
           onTapUp: (_) => _set(false),
           onTapCancel: () => _set(false),
           onTap: widget.onTap,
+          onLongPress: widget.onLongPress,
           child: Opacity(opacity: _down ? 0.6 : 1, child: widget.child),
         ),
       );

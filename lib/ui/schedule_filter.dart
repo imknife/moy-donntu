@@ -4,6 +4,7 @@ import '../data/app_controller.dart';
 import '../data/store.dart';
 import '../domain/schedule.dart';
 import 'sheet.dart';
+import 'share_sheet.dart';
 import 'scope.dart';
 
 const filterKinds = ['lecture', 'practice', 'lab', 'exam', 'credit', 'consultation', 'coursework'];
@@ -36,6 +37,12 @@ Future<void> showScheduleFilter(BuildContext context, AppController controller) 
               SheetSwitchRow(title: 'Отменённые', detail: 'Показывать зачёркнутыми', value: prefs.showCancelled, onChanged: (v) => store.setPrefs((p) => p.copyWith(showCancelled: v))),
               SheetSwitchRow(title: 'Окна', detail: 'Перерывы между парами', value: prefs.showGaps, onChanged: (v) => store.setPrefs((p) => p.copyWith(showGaps: v))),
             ]),
+            const SizedBox(height: 8),
+            SheetGroup(children: [
+              SheetSwitchRow(title: 'Дни подряд', detail: 'Одной лентой', value: prefs.dayFeed, onChanged: (v) => store.setPrefs((p) => p.copyWith(dayFeed: v))),
+              SheetSwitchRow(title: 'Отметки посещения', detail: 'Кнопки «Был» и «Не был»', value: prefs.markButtons, onChanged: (v) => store.setPrefs((p) => p.copyWith(markButtons: v))),
+              SheetRow(title: 'Предметы', detail: 'Имена, цвета и скрытые', onTap: () => go('subjects')),
+            ]),
             SheetLabel(prefs.hiddenKinds.isEmpty ? 'Типы пар' : 'Типы пар · скрыто ${prefs.hiddenKinds.length}'),
             Wrap(
               spacing: 8,
@@ -45,7 +52,17 @@ Future<void> showScheduleFilter(BuildContext context, AppController controller) 
               ],
             ),
             SheetGroup(label: 'Расписание', children: [
-              SheetRow(title: 'Экспорт в календарь', detail: 'Файл .ics для любого календаря', onTap: () => go('calendar')),
+              SheetRow(
+                title: 'Поделиться',
+                detail: 'Картинка, календарь или текст',
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  final model = prefs.activeTeacher.isEmpty ? controller.model.value : controller.teacherModel.value;
+                  if (model != null) showShareSheet(context, model: model, day: controller.clock.value.today);
+                },
+              ),
+              SheetRow(title: 'Сессия', onTap: () => go('session')),
+              SheetRow(title: 'Свои занятия', onTap: () => go('own-lessons')),
               SheetRow(title: 'Изменения в расписании', detail: 'Что поменялось в вашей группе', onTap: () => go('changes')),
               SheetRow(title: 'Звонки', detail: 'Время начала и конца пар', onTap: () => go('bells')),
             ]),

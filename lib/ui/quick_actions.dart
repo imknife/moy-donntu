@@ -30,7 +30,7 @@ class QuickActions extends StatelessWidget {
         return Container(
           width: double.infinity,
           padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
-          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+          decoration: surfaceDecoration(c, 16),
           child: shown.isEmpty
               ? Tap(
                   label: 'Выбрать быстрые действия',
@@ -75,7 +75,7 @@ class _Tile extends StatelessWidget {
             Container(
               width: 48,
               height: 48,
-              decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(14)),
+              decoration: BoxDecoration(color: c.background, borderRadius: rounded(14)),
               alignment: Alignment.center,
               child: AppIcon(service.icon, size: 22, color: c.text),
             ),

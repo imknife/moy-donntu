@@ -163,7 +163,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Оформление'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Тёмная'));
+    await tester.tap(find.text('Светлая'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Тема Тёмная'));
+    await tester.pumpAndSettle();
+    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await tester.pumpAndSettle();
     expect(c.store.prefs.value.theme, ThemeChoice.dark);
     final sp = await SharedPreferences.getInstance();
@@ -173,6 +177,8 @@ void main() {
     expect(find.text('Иконки'), findsNothing);
     expect(find.text('Стиль текста'), findsNothing);
     expect(find.text('Строчные'), findsNothing);
+    await tester.ensureVisible(find.text('Крупный'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Крупный'));
     await tester.pumpAndSettle();
     expect(c.store.prefs.value.largeText, isTrue);

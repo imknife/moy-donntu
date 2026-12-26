@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:isolate';
+import 'background.dart';
 
 import 'package:flutter/foundation.dart';
 
@@ -90,7 +90,7 @@ class ResourceHub {
   Future<T> _parse<T>(ResourceSpec<T> spec, String text) {
     final parse = spec.parse;
     if (text.length < 24000) return Future.value(parse(jsonDecode(text)));
-    return Isolate.run(() => parse(jsonDecode(text)));
+    return runInBackground(() => parse(jsonDecode(text)));
   }
 
   Future<void> _run<T>(Resource<T> r) async {
@@ -126,7 +126,7 @@ class ResourceHub {
   }
 
   Future<T?> _fromPackages<T>(ResourceSpec<T> spec) async {
-    final answer = await offlineAnswer(spec.path, await _packageTexts());
+    final answer = await offlineAnswer(spec.path, await _packageTexts(), session: seed.bytes.session);
     return answer as T?;
   }
 

@@ -20,7 +20,7 @@ class SegmentedPill extends StatelessWidget {
     final count = options.length;
     return Container(
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: c.track, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(color: c.track, borderRadius: rounded(8)),
       child: LayoutBuilder(
         builder: (context, box) {
           final cell = (box.maxWidth - 2 * (count - 1)) / count;
@@ -33,7 +33,7 @@ class SegmentedPill extends StatelessWidget {
                 top: 0,
                 width: cell,
                 height: height,
-                child: DecoratedBox(decoration: BoxDecoration(color: c.segmentOn, borderRadius: BorderRadius.circular(6))),
+                child: DecoratedBox(decoration: BoxDecoration(color: c.segmentOn, borderRadius: rounded(6))),
               ),
               Row(
                 mainAxisSize: MainAxisSize.max,
@@ -101,7 +101,7 @@ class SurfaceCard extends StatelessWidget {
     final box = Container(
       width: double.infinity,
       padding: padding,
-      decoration: BoxDecoration(color: color ?? c.surface, borderRadius: BorderRadius.circular(16)),
+      decoration: surfaceDecoration(c, 16, color),
       child: child,
     );
     return onTap == null ? box : Tap(onTap: onTap!, child: box);
@@ -129,7 +129,7 @@ class MenuRow extends StatelessWidget {
             Container(
               width: 36,
               height: 36,
-              decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
               alignment: Alignment.center,
               child: AppIcon(icon, size: 20, color: c.text),
             ),

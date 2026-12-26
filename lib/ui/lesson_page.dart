@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 import '../data/app_controller.dart';
 import '../data/specs.dart';
 import '../data/schedule_model.dart';
+import '../domain/attendance.dart';
 import '../domain/models.dart';
 import '../domain/notes.dart';
 import '../domain/deadline.dart';
 import '../domain/schedule.dart';
 import '../domain/time_utils.dart';
+import 'attendance_page.dart';
 import 'common.dart';
+import 'own_lessons_page.dart';
 import 'derived.dart';
 import 'scope.dart';
 import 'icons.dart';
@@ -45,7 +48,7 @@ class LessonPage extends StatelessWidget {
       if (model == null || (item == null && cancelled == null)) {
         return Padding(padding: const EdgeInsets.all(24), child: Text('Занятие не найдено для этой даты и подгруппы'.cased, style: T.body.copyWith(color: c.muted)));
       }
-      return _Body(controller: app, model: model, date: date, item: item, cancelled: cancelled, group: group.isEmpty ? own : group);
+      return _Body(controller: app, model: model, date: date, item: item, cancelled: cancelled, group: group.isEmpty ? own : group, side: group.isEmpty || group == own ? 16 : 0);
     }
 
     return Scaffold(
@@ -61,7 +64,7 @@ class LessonPage extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: ResourceView<GroupPackage>(
                         resource: app.hub.watch(packageSpec(group)),
-                        builder: (context, pkg) => content(ScheduleModel(pkg: pkg, subgroup: subgroup, names: app.names, nowInstant: app.clock.now())),
+                        builder: (context, pkg) => content(app.modelOf(pkg, subgroup: subgroup)),
                       ),
                     ),
             ),
@@ -73,8 +76,9 @@ class LessonPage extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.controller, required this.model, required this.date, required this.item, required this.cancelled, required this.group});
+  const _Body({required this.controller, required this.model, required this.date, required this.item, required this.cancelled, required this.group, required this.side});
   final String group;
+  final double side;
   final AppController controller;
   final ScheduleModel model;
   final DateTime date;
@@ -103,7 +107,7 @@ class _Body extends StatelessWidget {
       bell: bell,
       override: item?.override,
       change: item?.change,
-      teacherPending: item == null ? false : (lesson!.teacherPending || lesson.teachers.isEmpty),
+      teacherPending: item == null ? false : (lesson!.teacherPending || (lesson.teachers.isEmpty && !item!.key.startsWith('own-'))),
       minuteOfDay: minute.toDouble(),
       when: when,
       cancelled: item == null,
@@ -122,7 +126,7 @@ class _Body extends StatelessWidget {
       _ => c.text,
     };
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: EdgeInsets.fromLTRB(side, 0, side, 24),
       children: [
         Wrap(
           spacing: 8,
@@ -146,7 +150,7 @@ class _Body extends StatelessWidget {
         const SizedBox(height: 10),
         Container(
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+          decoration: surfaceDecoration(c, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -200,6 +204,10 @@ class _Body extends StatelessWidget {
           ),
         ],
         if (item != null) ..._notes(context, item!, over: status.phase == LessonPhase.done || status.phase == LessonPhase.cancelled),
+        if (lesson != null && group == controller.store.selection.value.group) ...[
+          const SizedBox(height: 12),
+          RowsCard(children: [MenuRow(icon: 'lecture', title: 'Всё по предмету', onTap: () => context.open('subject', {'name': lesson.subject}))]),
+        ],
         if (lesson != null && lesson.stream.isNotEmpty) ...[
           const SectionLabel('Группы потока'),
           SurfaceCard(
@@ -219,10 +227,19 @@ class _Body extends StatelessWidget {
     final store = controller.store;
     final dateStr = ymd(date);
     return [
+      if (_countsAttendance(it)) Padding(padding: const EdgeInsets.only(top: 8, left: 4), child: MarkRow(app: controller, date: date, lesson: it)),
+      if (_nextSame(it) case final next?)
+        Padding(
+          padding: const EdgeInsets.only(top: 10, left: 4),
+          child: Text('Следующая ${kindLabel[it.lesson.kind]!.toLowerCase()} ${formatDayDate(next.date)}, ${shortTime(next.lesson.bell.start)}', style: T.caption.copyWith(color: context.pal.muted)),
+        ),
       const SizedBox(height: 12),
       _ActionGrid(actions: [
         ('Заметка', 'note', () => _edit(context, it, null)),
         ('Дедлайн', 'deadline', () => showDeadlineSheet(context, lessonKey: it.key, lessonDate: ymd(date), subject: it.lesson.subject, kind: it.lesson.kind, due: ymd(date))),
+        if (it.key.startsWith('own-')) ('Изменить', 'pencil', () => showOwnLessonSheet(context, id: it.key.substring(4))),
+        if (it.lesson.kind == 'exam' || it.lesson.kind == 'credit') ('Билеты', 'cards', () => context.open('exam', {'subject': it.lesson.subject})),
+        if (_countsAttendance(it)) ('Посещение', 'check', () => showMarkSheet(context, date: date, lesson: it)),
         ('Файлы', 'file', () => context.open('materials', {'key': it.key, 'subject': it.lesson.subject})),
         if (controller.native.available && !over && !date.isBefore(controller.clock.value.today)) ('Напомнить', 'bell', () => showReminderSheet(context, date: date, lesson: it)),
         if (controller.features.value.campus && buildingOf(it.lesson) != null) ('Корпус', 'campus', () => context.open('campus', _campusParams(it))),
@@ -274,9 +291,25 @@ class _Body extends StatelessWidget {
     ];
   }
 
+  ({DateTime date, DayLesson lesson})? _nextSame(DayLesson it) {
+    if (!attendanceKinds.contains(it.lesson.kind)) return null;
+    for (var i = 1; i <= 60; i++) {
+      final day = addDays(date, i);
+      for (final other in model.items(day)) {
+        if (other.lesson.subject == it.lesson.subject && other.lesson.kind == it.lesson.kind) return (date: day, lesson: other);
+      }
+    }
+    return null;
+  }
+
+  bool _countsAttendance(DayLesson it) {
+    final now = controller.clock.value;
+    return lessonStarted(date, it, now.today, now.minute) && countsAttendance(it) && group == controller.store.selection.value.group;
+  }
+
   Map<String, String> _campusParams(DayLesson it) {
     final building = buildingOf(it.lesson);
-    final before = model.items(date).where((x) => x.num < it.num).toList().reversed.map((x) => buildingOf(x.lesson)).firstWhere((b) => b != null, orElse: () => null);
+    final before = model.items(date).where((x) => x.bell.startMinutes < it.bell.startMinutes).toList().reversed.map((x) => buildingOf(x.lesson)).firstWhere((b) => b != null, orElse: () => null);
     return {'building': '$building', 'to': '$building', if (before != null) 'from': '$before'};
   }
 
@@ -423,14 +456,14 @@ class _ActionGrid extends StatelessWidget {
                               height: 76,
                               alignment: Alignment.center,
                               padding: const EdgeInsets.symmetric(horizontal: 4),
-                              decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+                              decoration: surfaceDecoration(c, 16),
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Container(
                                     width: 40,
                                     height: 40,
-                                    decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(12)),
+                                    decoration: BoxDecoration(color: c.background, borderRadius: rounded(12)),
                                     alignment: Alignment.center,
                                     child: AppIcon(rows[r][i].$2, size: 22, color: c.text),
                                   ),

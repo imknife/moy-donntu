@@ -6,6 +6,7 @@ import 'derived.dart';
 import 'icons.dart';
 import 'sheet.dart';
 import 'not_found.dart';
+import 'saved_schedules.dart';
 import 'schedule_picker.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -116,9 +117,11 @@ class _GroupPickerBodyState extends State<GroupPickerBody> {
         ),
         Expanded(
           child: ListenableBuilder(
-            listenable: _search,
+            listenable: Listenable.merge([_search, widget.controller.store.prefs]),
             builder: (context, _) {
-              final groups = filterGroups(widget.controller.groups.value, _search.text);
+              final prefs = widget.controller.store.prefs.value;
+              final found = filterGroups(widget.controller.groups.value, _search.text);
+              final groups = [for (final g in found) if (prefs.savedGroups.contains(g.code)) g, for (final g in found) if (!prefs.savedGroups.contains(g.code)) g];
               if (groups.isEmpty) {
                 return const Padding(
                   padding: EdgeInsets.all(24),
@@ -150,6 +153,7 @@ class _GroupPickerBodyState extends State<GroupPickerBody> {
                             ),
                           ),
                           if (selected) AppIcon('check', size: 20, color: c.link),
+                          StarButton(saved: prefs.savedGroups.contains(g.code), onTap: () => toggleSavedGroup(widget.controller, g.code)),
                         ],
                       ),
                     ),

@@ -14,7 +14,7 @@ const kindLabel = <String, String>{
 
 const int windowMin = 60;
 
-const periodLabel = <String, String>{'credits': 'Зачётная неделя', 'exams': 'Сессия', 'break': 'Каникулы'};
+const periodLabel = <String, String>{'credits': 'Зачётная неделя', 'exams': 'Сессия', 'break': 'Каникулы', 'unpublished': 'Расписание ещё не вышло'};
 
 class DayLesson {
   const DayLesson({required this.key, required this.num, required this.bell, required this.lesson, required this.override, required this.overrideNote, required this.change});
@@ -77,6 +77,11 @@ String? describeChange(LessonChange c) {
 }
 
 const int _changeFreshMs = 14 * 86400000;
+
+List<LessonChange> visibleChanges(GroupPackage pkg, DateTime now, int subgroup) => [
+      for (final c in freshChanges(pkg, now))
+        if (subgroup == 0 || c.subgroup == 0 || c.subgroup == subgroup) c,
+    ];
 
 List<LessonChange> freshChanges(GroupPackage pkg, DateTime now) {
   final lc = pkg.lastChange;
@@ -145,9 +150,14 @@ List<DayLesson> lessonsForDate(GroupPackage pkg, DateTime date, int subgroup, Da
     final lesson = o.subgroup != 0 ? o.lesson!.withSubgroup(o.subgroup) : o.lesson!;
     out.add(DayLesson(key: 'o${o.id}', num: o.num, bell: bell!, lesson: lesson, override: o.action, overrideNote: o.note, change: null));
   }
+  final planned = [
+    for (final e in pkg.planned)
+      if (e.occursOn(date)) DayLesson(key: e.key, num: e.bell.num, bell: e.bell, lesson: e.lessonOn(date), override: null, overrideNote: null, change: null),
+  ];
+  out.addAll(planned);
   final indexed = [for (var i = 0; i < out.length; i++) (i, out[i])];
   indexed.sort((a, b) {
-    final byNum = a.$2.num - b.$2.num;
+    final byNum = planned.isEmpty ? a.$2.num - b.$2.num : a.$2.bell.startMinutes - b.$2.bell.startMinutes;
     if (byNum != 0) return byNum;
     final bySub = a.$2.lesson.subgroup - b.$2.lesson.subgroup;
     return bySub != 0 ? bySub : a.$1 - b.$1;
@@ -202,14 +212,16 @@ String rankLabel(String? rank) {
 const weekLabel = {'UPPER': 'Верхняя неделя', 'LOWER': 'Нижняя неделя'};
 
 class CancelledLesson {
-  const CancelledLesson({required this.num, required this.bell, required this.subject, required this.note});
+  const CancelledLesson({required this.num, required this.bell, required this.subject, required this.note, this.subgroup = 0});
   final int num;
+  final int subgroup;
   final Bell bell;
   final String subject;
   final String? note;
 }
 
 List<CancelledLesson> cancelledForDate(GroupPackage pkg, DateTime date, int subgroup) {
+  if (pkg.overrides.isEmpty || dayOff(pkg, date) != null) return const [];
   final day = isoDay(date);
   final week = weekTypeFor(date, pkg.semesterStart);
   final bells = bellsForDay(pkg.bells ?? defaultBells, day);
@@ -217,20 +229,23 @@ List<CancelledLesson> cancelledForDate(GroupPackage pkg, DateTime date, int subg
   final out = <CancelledLesson>[];
   for (final o in pkg.overrides) {
     if (o.date != d || o.action != 'cancel' || !matchesSubgroup(o.subgroup, subgroup)) continue;
-    Lesson? base;
+    final bases = <Lesson>[];
     for (final l in pkg.lessons) {
       if (l.day == day && l.num == o.num && (l.week == 'BOTH' || l.week == week) && matchesSubgroup(l.subgroup, subgroup) && (o.subgroup == 0 || l.subgroup == 0 || l.subgroup == o.subgroup)) {
-        base = l;
-        break;
+        if (bases.every((b) => b.subject != l.subject)) bases.add(l);
       }
     }
     final bell = _bellByNum(bells, o.num);
-    if (bell != null) out.add(CancelledLesson(num: o.num, bell: bell, subject: base?.subject ?? 'Занятие', note: o.note));
+    if (bell == null) continue;
+    if (bases.isEmpty) out.add(CancelledLesson(num: o.num, bell: bell, subject: 'Занятие', note: o.note, subgroup: o.subgroup));
+    for (final base in bases) {
+      out.add(CancelledLesson(num: o.num, bell: bell, subject: base.subject, note: o.note, subgroup: o.subgroup != 0 ? o.subgroup : base.subgroup));
+    }
   }
   return out;
 }
 
-String cancelledKey(int num) => 'x$num';
+String cancelledKey(CancelledLesson lesson) => 'x${lesson.num}-${lesson.subgroup}-${lesson.subject}';
 
 enum DayRelation { past, today, future }
 

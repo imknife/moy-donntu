@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'data/app_controller.dart';
 import 'data/store.dart';
 import 'data/widget_sync.dart';
+import 'ui/appearance.dart';
 import 'ui/motion.dart';
 import 'ui/first_run.dart';
 import 'ui/routes.dart';
@@ -15,8 +16,9 @@ import 'ui/theme.dart';
 import 'ui/type_settings.dart';
 
 class App extends StatefulWidget {
-  const App({super.key, required this.controller});
+  const App({super.key, required this.controller, this.scrollBehavior});
   final AppController controller;
+  final ScrollBehavior? scrollBehavior;
 
   @override
   State<App> createState() => _AppState();
@@ -26,14 +28,31 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   AppController get _c => widget.controller;
   late final WidgetSync _widgetSync = WidgetSync(_c, _c.native);
 
+  final GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _c.tab.value = tabForStart(_c.store.prefs.value.startScreen);
     _c.startClock();
+    _markVisit();
     unawaited(_c.start());
     _widgetSync.start();
+    WidgetsBinding.instance.addPostFrameCallback((_) => unawaited(_openPage()));
+  }
+
+  Future<void> _openPage() async {
+    final page = await _c.native.takePage();
+    final navigator = _navigator.currentState;
+    if (!launchPages.contains(page) || navigator == null || !_c.store.prefs.value.onboarded) return;
+    navigator.popUntil((route) => route.isFirst);
+    unawaited(navigator.pushNamed('/$page'));
+  }
+
+  void _markVisit() {
+    _c.store.visit(_c.clock.value.today);
+    _c.store.dropPastReminders(_c.clock.now().millisecondsSinceEpoch);
   }
 
   @override
@@ -48,6 +67,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _c.clock.tick();
+      _markVisit();
+      unawaited(_openPage());
       if (_c.store.prefs.value.autoSync) unawaited(_c.refreshAll());
     }
   }
@@ -63,13 +84,14 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           ThemeChoice.light => false,
           ThemeChoice.system => platformDark,
         };
-        final pal = dark ? Pal.darkPal : Pal.light;
+        final pal = resolvePal(dark ? Pal.darkPal : Pal.light, prefs);
         final motion = !MediaQuery.disableAnimationsOf(context);
         MotionPolicy.enabled = motion;
+        Corners.scale = pal.corner;
         SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
           statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-          systemNavigationBarColor: pal.surface,
+          systemNavigationBarColor: pal.background,
           systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
         ));
         return AppScope(
@@ -80,6 +102,8 @@ class _AppState extends State<App> with WidgetsBindingObserver {
               enabled: motion,
               child: MaterialApp(
                 title: 'Расписание пар',
+                navigatorKey: _navigator,
+                scrollBehavior: widget.scrollBehavior,
                 debugShowCheckedModeBanner: false,
                 theme: ThemeData(
                   useMaterial3: true,

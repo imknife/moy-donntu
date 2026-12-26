@@ -1,20 +1,23 @@
 import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../data/backup.dart';
 import '../data/native_bridge.dart';
 import '../data/store.dart';
 import '../domain/time_utils.dart';
 import 'common.dart';
+import 'deadline_sheet.dart';
 import 'icons.dart';
 import 'scope.dart';
 import 'settings_group.dart';
 import 'theme.dart';
-import 'widgets.dart';
 import 'type_settings.dart';
+import 'update_ui.dart';
 
 const appVersion = '1.0.0';
 
@@ -58,34 +61,6 @@ class ValueListenableBuilder2<A, B> extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([first, second]), builder: (context, _) => builder(context, first.value, second.value));
 }
 
-class AppearancePage extends StatelessWidget {
-  const AppearancePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.app.store;
-    return GroupedPage(
-      title: 'Оформление',
-      children: [
-        ValueListenableBuilder<Prefs>(
-          valueListenable: store.prefs,
-          builder: (context, prefs, _) {
-            const order = [ThemeChoice.light, ThemeChoice.dark, ThemeChoice.system];
-            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              SettingsGroup(title: 'Тема', children: [
-                Padding(padding: const EdgeInsets.all(8), child: SegmentedPill(options: const ['Светлая', 'Тёмная', 'Системная'], value: order.indexOf(prefs.theme), onChanged: (i) => store.setPrefs((p) => p.copyWith(theme: order[i])), height: 36)),
-              ]),
-              SettingsGroup(title: 'Текст', top: 16, children: [
-                Padding(padding: const EdgeInsets.all(8), child: SegmentedPill(options: const ['Обычный', 'Крупный'], value: prefs.largeText ? 1 : 0, onChanged: (i) => store.setPrefs((p) => p.copyWith(largeText: i == 1)), height: 36)),
-              ]),
-            ]);
-          },
-        ),
-      ],
-    );
-  }
-}
-
 class StartScreenPage extends StatelessWidget {
   const StartScreenPage({super.key});
 
@@ -123,6 +98,34 @@ class DataPage extends StatefulWidget {
 class _DataPageState extends State<DataPage> {
   String _status = '';
 
+  Future<void> _export() async {
+    final app = context.app;
+    final text = backupText(app.store.exportAll());
+    try {
+      await app.sharing.files([(name: 'donntu-${ymd(app.clock.value.today)}.json', mime: 'application/json', bytes: utf8.encode(text))]);
+    } catch (_) {
+      if (mounted) showToast(context, 'Не удалось сохранить копию');
+    }
+  }
+
+  Future<void> _import() async {
+    final app = context.app;
+    final file = await FilePicker.pickFile();
+    if (file == null || !mounted) return;
+    final data = parseBackup(utf8.decode(await file.readAsBytes(), allowMalformed: true));
+    if (!mounted) return;
+    if (data == null) {
+      showToast(context, 'Это не копия данных приложения');
+      return;
+    }
+    if (!await confirm(context, title: 'Заменить данные на телефоне?', text: 'Заметки, дедлайны и настройки станут такими, как в файле.', ok: 'Заменить')) return;
+    await app.restoreBackup(data);
+    for (final d in app.store.deadlines.value) {
+      await syncDeadlineReminder(app, d);
+    }
+    if (mounted) showToast(context, 'Данные восстановлены');
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.app;
@@ -139,10 +142,15 @@ class _DataPageState extends State<DataPage> {
           label: 'Обновить сейчас',
           onTap: () async {
             setState(() => _status = 'Обновляем…');
-            await app.refreshAll();
-            if (mounted) setState(() => _status = app.hub.api.enabled ? 'Данные обновлены' : 'Сервер не настроен: показаны встроенные данные');
+            final updated = await app.refreshAll();
+            if (mounted) setState(() => _status = updated ? 'Данные обновлены' : 'Сервер не ответил, показано сохранённое расписание');
           },
         ),
+        SettingsGroup(title: 'Копия данных', top: 16, children: [
+          SettingsRow(icon: 'share', title: 'Сохранить в файл', onTap: _export),
+          SettingsRow(icon: 'file', title: 'Восстановить из файла', onTap: _import),
+        ]),
+        const VGap(groupGap),
         SettingsGroup(children: [
           SettingsRow(
             icon: 'privacy',
@@ -229,7 +237,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> wit
           valueListenable: app.store.prefs,
           builder: (context, prefs, _) {
             final problems = <Widget>[
-              if (prefs.lockscreen || prefs.persistent || prefs.reminders || prefs.changeAlerts) ...[
+              if (prefs.lockscreen || prefs.persistent || prefs.reminders || prefs.changeAlerts || prefs.examAlerts || prefs.markAlerts || prefs.evening) ...[
                 if (!s.notifications) problem('Уведомления запрещены', 'Разрешить', 'notifications'),
               ],
               if (prefs.lockscreen || prefs.persistent || prefs.reminders) ...[
@@ -281,7 +289,33 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> wit
                     if (v) _permission();
                   },
                 ),
+                SettingsToggle(
+                  title: 'Накануне зачёта и экзамена',
+                  value: prefs.examAlerts,
+                  onChanged: (v) {
+                    app.store.setPrefs((p) => p.copyWith(examAlerts: v));
+                    if (v) _permission();
+                  },
+                ),
+                SettingsToggle(
+                  title: 'Отметить пары после занятий',
+                  value: prefs.markAlerts,
+                  onChanged: (v) {
+                    app.store.setPrefs((p) => p.copyWith(markAlerts: v));
+                    if (v) _permission();
+                  },
+                ),
+                SettingsToggle(
+                  title: 'Вечером о завтрашних парах',
+                  value: prefs.evening,
+                  onChanged: (v) {
+                    app.store.setPrefs((p) => p.copyWith(evening: v));
+                    if (v) _permission();
+                  },
+                ),
               ]),
+              const VGap(groupGap),
+              SettingsGroup(children: [SettingsRow(icon: 'bell', title: 'Поставленные напоминания', onTap: () => context.open('reminders'))]),
               if (problems.isNotEmpty || (s.stoppedToday && (prefs.lockscreen || prefs.persistent))) ...[
                 const VGap(groupGap),
                 SettingsGroup(children: [
@@ -339,22 +373,40 @@ class AboutPage extends StatelessWidget {
     return GroupedPage(
       title: 'О приложении',
       children: [
-        Row(children: [
-          const IconTile('schedule', size: 48),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(brand.title, style: T.display.copyWith(color: c.text, fontSize: 24, height: 30 / 24)), Text(brand.disclaimer, style: T.caption.copyWith(color: c.muted))])),
-        ]),
-        const VGap(12),
-        ListenableBuilder(
-          listenable: Listenable.merge([context.app.model, context.app.groups]),
-          builder: (context, _) {
-            final loaded = _loadedLine(context);
-            if (loaded.isNotEmpty) return Text(loaded, style: T.caption.copyWith(color: c.muted));
-            return FutureBuilder<String>(future: _seedLine(), builder: (context, snap) => Text(snap.data ?? '', style: T.caption.copyWith(color: c.muted)));
-          },
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: surfaceDecoration(c, groupRadius),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const IconTile('schedule', size: 48),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(brand.title, style: T.display.copyWith(color: c.text, fontSize: 24, height: 30 / 24)),
+                Text(brand.disclaimer, style: T.caption.copyWith(color: c.muted)),
+                ListenableBuilder(
+                  listenable: context.app.updates,
+                  builder: (context, _) {
+                    final build = context.app.updates.current;
+                    return Text('Версия $appVersion${build > 0 ? ' · сборка $build' : ''}'.cased, style: T.caption.copyWith(color: c.muted));
+                  },
+                ),
+                ListenableBuilder(
+                  listenable: Listenable.merge([context.app.model, context.app.groups]),
+                  builder: (context, _) {
+                    final loaded = _loadedLine(context);
+                    if (loaded.isNotEmpty) return Text(loaded, style: T.caption.copyWith(color: c.muted));
+                    return FutureBuilder<String>(
+                      future: _seedLine(),
+                      builder: (context, snap) => (snap.data ?? '').isEmpty ? const SizedBox.shrink() : Text(snap.data!, style: T.caption.copyWith(color: c.muted)),
+                    );
+                  },
+                ),
+              ]),
+            ),
+          ]),
         ),
-        const VGap(4),
-        Text('Версия $appVersion · Flutter'.cased, style: T.caption.copyWith(color: c.muted)),
+        const UpdateSection(),
       ],
     );
   }

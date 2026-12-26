@@ -25,14 +25,20 @@ const services = <Service>[
   Service('gradebook', 'gradebook', 'Зачётная книжка', 'Оценки по семестрам', 'Учёба'),
   Service('student-card', 'card', 'Студенческий билет', 'Данные студента', 'Учёба'),
   Service('knowledge', 'knowledge', 'Банк знаний', 'Конспекты, билеты и шпоры от студентов', 'Учёба'),
-  Service('deadlines', 'deadline', 'Дедлайны', 'Сроки сдачи и напоминания', 'Учёба', isNew: true),
+  Service('session', 'session', 'Сессия', 'Экзамены, зачёты и подготовка', 'Учёба'),
+  Service('deadlines', 'deadline', 'Дедлайны', 'Сроки сдачи и напоминания', 'Учёба'),
   Service('notes', 'note', 'Заметки', 'Записи к парам и свои', 'Учёба'),
   Service('load', 'chart', 'Нагрузка недели', 'Пары и часы по дням', 'Учёба'),
-  Service('rooms', 'room', 'Аудитории', 'Свободные сейчас и занятость по дням', 'Кампус', isNew: true),
+  Service('results', 'result', 'Итог сессии', 'Оценки и средний балл', 'Учёба', isNew: true),
+  Service('attendance', 'check', 'Мои пропуски', 'Был или не был, лимиты по предметам', 'Учёба', isNew: true),
+  Service('subjects', 'lecture', 'Предметы', 'Короткие имена, цвета, лабораторные', 'Учёба', isNew: true),
+  Service('own-lessons', 'plus', 'Свои занятия', 'Кружки, секции, репетиторы', 'Учёба'),
+  Service('rooms', 'room', 'Аудитории', 'Свободные сейчас и занятость по дням', 'Кампус'),
   Service('teachers', 'teacher', 'Преподаватели', 'Где и когда ведёт пары', 'Кампус'),
   Service('campus', 'campus', 'Карта кампуса', 'Корпуса и как их найти', 'Кампус'),
   Service('communities', 'people', 'Сообщества', 'Обсуждения групп и кафедр', 'Вместе'),
   Service('polls', 'checklist', 'Опросы', 'Голосования в группе', 'Вместе'),
+  Service('compare', 'swap', 'Сравнение', 'Когда оба свободны', 'Вместе'),
   Service('links', 'link', 'Полезные ссылки', 'Сайт вуза, ACE, библиотека', 'Полезное'),
 ];
 
@@ -87,7 +93,7 @@ class _ServicesTabState extends State<ServicesTab> {
                 (section, [for (final s in visible) if (s.section == section && (_editing || !favourites.contains(s.route))) s]),
             ];
             return ListView(
-              padding: const EdgeInsets.fromLTRB(groupedSide, 0, groupedSide, 16),
+              padding: EdgeInsets.fromLTRB(groupedSide, 0, groupedSide, 16 + MediaQuery.paddingOf(context).bottom),
               children: [
                 const ScreenTitle('Сервисы', horizontal: 0),
                 const SizedBox(height: 4),
@@ -144,7 +150,7 @@ class _ServiceRow extends StatelessWidget {
               Container(
                 width: 32,
                 height: 32,
-                decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
                 alignment: Alignment.center,
                 child: AppIcon(service.icon, size: 18, color: c.text),
               ),
@@ -201,7 +207,7 @@ class SearchEntry extends StatelessWidget {
       child: Container(
         height: 44,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(color: c.island, borderRadius: BorderRadius.circular(groupRadius)),
+        decoration: surfaceDecoration(c, groupRadius),
         child: Row(children: [
           AppIcon('search', size: 20, color: c.muted),
           const SizedBox(width: 10),

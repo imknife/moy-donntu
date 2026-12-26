@@ -101,7 +101,7 @@ class ChipRow extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: selected ? c.segmentOn : c.surface, borderRadius: BorderRadius.circular(12)),
+              decoration: BoxDecoration(color: selected ? c.segmentOn : c.surface, borderRadius: rounded(12)),
               child: Text(options[i].cased, style: T.caption.copyWith(color: selected ? c.segmentOnText : c.text)),
             ),
           );
@@ -127,7 +127,7 @@ class PillButton extends StatelessWidget {
       child: Container(
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(color: selected ? c.segmentOn : c.surface, borderRadius: BorderRadius.circular(12)),
+        decoration: BoxDecoration(color: selected ? c.segmentOn : c.surface, borderRadius: rounded(12)),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -158,7 +158,7 @@ class PrimaryButton extends StatelessWidget {
       height: 48,
       width: double.infinity,
       alignment: Alignment.center,
-      decoration: BoxDecoration(color: active ? bg : (secondary ? Colors.transparent : c.track), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: active ? bg : (secondary ? Colors.transparent : c.track), borderRadius: rounded(12)),
       child: Text(label.cased, style: T.subject.copyWith(color: active ? fg : c.muted)),
     );
     return active ? Tap(label: label, onTap: onTap!, child: box) : box;
@@ -179,7 +179,7 @@ class EmptyBox extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+      decoration: surfaceDecoration(c, 16),
       child: Column(
         children: [
           if (icon != null) ...[AppIcon(icon!, size: 36, color: c.muted), const SizedBox(height: 10)],
@@ -256,15 +256,20 @@ class _ResourceViewState<D> extends State<ResourceView<D>> {
   }
 }
 
-void showToast(BuildContext context, String text) {
+void showToast(BuildContext context, String text, {String? action, VoidCallback? onAction}) {
   final messenger = ScaffoldMessenger.maybeOf(context);
   messenger?.hideCurrentSnackBar();
   final c = context.pal;
+  final reserve = (MediaQuery.paddingOf(context).bottom - MediaQuery.viewPaddingOf(context).bottom).clamp(0.0, 200.0);
   messenger?.showSnackBar(SnackBar(
     content: Text(text, style: T.caption.copyWith(color: c.onLink)),
     backgroundColor: c.text,
     behavior: SnackBarBehavior.floating,
-    duration: const Duration(seconds: 2),
+    margin: EdgeInsets.fromLTRB(16, 0, 16, 10 + reserve),
+    shape: RoundedRectangleBorder(borderRadius: rounded(14)),
+    persist: false,
+    action: action == null || onAction == null ? null : SnackBarAction(label: action, textColor: c.tint, onPressed: onAction),
+    duration: Duration(seconds: action == null ? 2 : 5),
   ));
 }
 
@@ -296,7 +301,7 @@ class IconTile extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(10)),
+      decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
       alignment: Alignment.center,
       child: AppIcon(icon, size: size / 2, color: c.text),
     );
@@ -331,4 +336,32 @@ class RowsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SurfaceCard(padding: const EdgeInsets.symmetric(vertical: 4), child: Column(children: children));
+}
+
+class LimitedRows extends StatefulWidget {
+  const LimitedRows({super.key, required this.count, required this.row, this.step = 40});
+  final int count;
+  final Widget Function(int index) row;
+  final int step;
+
+  @override
+  State<LimitedRows> createState() => _LimitedRowsState();
+}
+
+class _LimitedRowsState extends State<LimitedRows> {
+  late int _shown = widget.step;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _shown < widget.count ? _shown : widget.count;
+    return RowsCard(children: [
+      for (var i = 0; i < shown; i++) widget.row(i),
+      if (shown < widget.count)
+        Tap(
+          label: 'Показать ещё',
+          onTap: () => setState(() => _shown += widget.step),
+          child: Container(height: 48, alignment: Alignment.center, child: Text('Показать ещё, осталось ${widget.count - shown}', style: T.captionSemi.copyWith(color: context.pal.link))),
+        ),
+    ]);
+  }
 }

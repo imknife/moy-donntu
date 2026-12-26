@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_tickets"
+        android:shortcutId="tickets"
+        android:shortcutShortLabel="@string/shortcut_tickets">
+        <intent
+            android:action="ru.donntu.schedule.OPEN"
+            android:targetClass="ru.donntu.schedule.flutter_lab.MainActivity"
+            android:targetPackage="app.donntu">
+            <extra
+                android:name="open"
+                android:value="next-exam" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_deadline"
+        android:shortcutId="deadline"
+        android:shortcutShortLabel="@string/shortcut_deadline">
+        <intent
+            android:action="ru.donntu.schedule.OPEN"
+            android:targetClass="ru.donntu.schedule.flutter_lab.MainActivity"
+            android:targetPackage="app.donntu">
+            <extra
+                android:name="open"
+                android:value="deadlines?new=1" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_rooms"
+        android:shortcutId="rooms"
+        android:shortcutShortLabel="@string/shortcut_rooms">
+        <intent
+            android:action="ru.donntu.schedule.OPEN"
+            android:targetClass="ru.donntu.schedule.flutter_lab.MainActivity"
+            android:targetPackage="app.donntu">
+            <extra
+                android:name="open"
+                android:value="rooms" />
+        </intent>
+    </shortcut>
+</shortcuts>

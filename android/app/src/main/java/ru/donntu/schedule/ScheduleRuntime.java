@@ -73,7 +73,7 @@ public final class ScheduleRuntime {
             List<ScheduleSnapshot.Lesson> lessons = new ArrayList<>();
             List<LocalDate> dates = new ArrayList<>();
             JSONArray days = data.getJSONArray("days");
-            for (int i = 0; i < Math.min(7, days.length()); i++) {
+            for (int i = 0; i < Math.min(21, days.length()); i++) {
                 JSONObject day = days.getJSONObject(i);
                 String date = day.getString("date");
                 dates.add(LocalDate.parse(date));
@@ -88,7 +88,8 @@ public final class ScheduleRuntime {
                     lessons.add(lesson);
                 }
             }
-            return new ScheduleSnapshot(data.getString("group"), data.optBoolean("live"), data.optBoolean("persistent"), data.optInt("remind", 0), data.optLong("updatedAt"), lessons, dates);
+            ScheduleSnapshot snapshot = new ScheduleSnapshot(data.getString("group"), data.optBoolean("live"), data.optBoolean("persistent"), data.optInt("remind", 0), data.optLong("updatedAt"), lessons, dates);
+            return snapshot;
         } catch (Exception ignored) {
             return new ScheduleSnapshot("Выберите группу", false, false, 0, 0, List.of(), List.of());
         }
@@ -319,7 +320,7 @@ public final class ScheduleRuntime {
         NotificationManagerCompat notices = NotificationManagerCompat.from(context);
         ScheduleSnapshot.Lesson current = data.current(now), next = data.next(now);
         boolean ongoing = data.persistent;
-        String skip = !data.live && !ongoing ? "выключено" : stoppedToday(context) ? "остановлено на сегодня" : !data.fresh(now) ? "снимок устарел" : current == null && next == null ? "пар нет на 7 дней" : !mayNotify(context) ? "нет разрешения" : !ongoing && !screenLocked(context) ? "экран разблокирован" : null;
+        String skip = !data.live && !ongoing ? "выключено" : stoppedToday(context) ? "остановлено на сегодня" : !data.fresh(now) ? "снимок устарел" : current == null && next == null ? "пар нет на три недели" : !mayNotify(context) ? "нет разрешения" : !ongoing && !screenLocked(context) ? "экран разблокирован" : null;
         if (skip != null) {
             Log.i(TAG, "блокировка: " + skip);
             notices.cancel(NOTICE);

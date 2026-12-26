@@ -75,7 +75,7 @@ class SettingsGroup extends StatelessWidget {
           Container(
             width: double.infinity,
             clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(color: c.island, borderRadius: BorderRadius.circular(groupRadius)),
+            decoration: surfaceDecoration(c, groupRadius),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: items),
           ),
         ],
@@ -107,7 +107,7 @@ class SettingsRow extends StatelessWidget {
               Container(
                 width: _iconBox,
                 height: _iconBox,
-                decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
                 alignment: Alignment.center,
                 child: AppIcon(icon!, size: 18, color: c.text),
               ),
@@ -152,8 +152,8 @@ class SettingsToggle extends StatelessWidget {
           materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
           activeThumbColor: Colors.white,
           activeTrackColor: c.link,
-          inactiveThumbColor: c.dark ? c.muted : Colors.white,
-          inactiveTrackColor: c.dark ? c.soft : c.axis,
+          inactiveThumbColor: c.dark ? c.switchThumb : Colors.white,
+          inactiveTrackColor: c.dark ? c.switchOff : c.axis,
           trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
         ),
       ),

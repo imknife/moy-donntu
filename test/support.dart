@@ -22,6 +22,7 @@ final friday1000 = DateTime.utc(2026, 10, 23, 7);
 SeedBytes readSeed() => SeedBytes(
       Uint8List.fromList(File('assets/seed/seed.json').readAsBytesSync()),
       Uint8List.fromList(File('assets/seed/teachers.json').readAsBytesSync()),
+      session: Uint8List.fromList(File('assets/seed/session.json').readAsBytesSync()),
     );
 
 Future<void> loadFonts() async {
@@ -33,6 +34,8 @@ Future<void> loadFonts() async {
   await onest.load();
   final lucide = FontLoader('LucideSubset')..addFont(rootBundle.load('assets/fonts/LucideSubset.ttf'));
   await lucide.load();
+  final icons = FontLoader('packages/lucide_icons_flutter/Lucide')..addFont(rootBundle.load('packages/lucide_icons_flutter/assets/lucide.ttf'));
+  await icons.load();
 }
 
 GroupPackage withOverrides(GroupPackage pkg, List<Override> overrides) => GroupPackage(

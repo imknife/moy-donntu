@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart' show LucideIcons;
 
 import 'lucide.dart';
+import 'theme.dart';
 
 const Map<String, IconData> iconRegistry = {
   'home': Lucide.house,
@@ -45,6 +46,7 @@ const Map<String, IconData> iconRegistry = {
   'checklist': Lucide.listChecks,
   'pencil': Lucide.pencil,
   'sun': Lucide.sun,
+  'moon': Lucide.moon,
   'system': Lucide.monitor,
   'people': Lucide.users,
   'map': Lucide.map,
@@ -66,6 +68,14 @@ const Map<String, IconData> iconRegistry = {
   'info': Lucide.info,
   'filter': LucideIcons.slidersHorizontal,
   'deadline': LucideIcons.alarmClock,
+  'grip': LucideIcons.gripVertical,
+  'cards': LucideIcons.layers,
+  'ticket': LucideIcons.dices,
+  'timer': LucideIcons.timer,
+  'result': LucideIcons.graduationCap,
+  'hide': LucideIcons.eyeOff,
+  'feed': LucideIcons.rows3,
+  'more': LucideIcons.ellipsis,
 };
 
 const IconData _unknown = Lucide.circleHelp;
@@ -79,6 +89,9 @@ class AppIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Icon(iconRegistry[name] ?? _unknown, size: size, color: color);
+    final pal = context.dependOnInheritedWidgetOfExactType<PalScope>()?.pal;
+    final tone = pal?.iconTone;
+    final shown = tone != null && color == pal!.text ? tone : color;
+    return Icon(iconRegistry[name] ?? _unknown, size: size, color: shown);
   }
 }

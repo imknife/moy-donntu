@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../domain/cabinet_feed.dart';
+import 'badges_page.dart';
 import 'common.dart';
 import 'derived.dart';
 import 'icons.dart';
@@ -8,6 +9,7 @@ import 'lesson_page.dart';
 import 'scope.dart';
 import 'settings_group.dart';
 import 'theme.dart';
+import 'update_ui.dart';
 import 'widgets.dart';
 import 'type_settings.dart';
 
@@ -22,20 +24,25 @@ class ProfileTab extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: ListenableBuilder(
-          listenable: Listenable.merge([app.store.prefs, app.store.selection, app.session, app.auth.feed]),
+          listenable: Listenable.merge([app.store.prefs, app.store.selection, app.session, app.auth.feed, app.updates]),
           builder: (context, _) {
             final prefs = app.store.prefs.value;
             final sel = app.store.selection.value;
             final session = app.session.value;
             final feed = app.auth.feed.value.data;
+            final update = app.updates.value;
             final name = prefs.displayName;
             final title = name.isNotEmpty ? name : (session != null ? 'Студент' : 'Гость');
             final subtitle = '${session != null ? 'Студент' : 'Без входа'}${sel.group.isNotEmpty ? ' · ${sel.group}' : ''}';
             return ListView(
-              padding: const EdgeInsets.fromLTRB(groupedSide, 0, groupedSide, 16),
+              padding: EdgeInsets.fromLTRB(groupedSide, 0, groupedSide, 16 + MediaQuery.paddingOf(context).bottom),
               children: [
                 const ScreenTitle('Профиль', horizontal: 0),
-                SettingsGroup(top: 4, children: [
+                if (update.pending && update.info != null)
+                  SettingsGroup(top: 4, children: [
+                    SettingsRow(icon: 'sync', title: 'Доступно обновление', detail: updateLabel(update.info!), onTap: () => showUpdateSheet(context)),
+                  ]),
+                SettingsGroup(top: update.pending ? 16 : 4, children: [
                   Tap(
                     onTap: () => context.open('edit-profile'),
                     child: Padding(
@@ -65,6 +72,15 @@ class ProfileTab extends StatelessWidget {
                 SettingsGroup(title: 'Учёба', top: 16, children: [
                   SettingsRow(icon: 'schedule', title: 'Мои расписания', detail: sel.group.isEmpty ? 'Выбрать группу' : '${sel.group} · ${sel.subgroup > 0 ? '${sel.subgroup} подгруппа' : 'вся группа'}', onTap: () => context.open('groups')),
                   if (session != null) SettingsRow(icon: 'bell', title: 'Лента кабинета', detail: feed != null ? feedSummary(feed.absences, feed.unread) : 'Пропуски, оценки, приказы', onTap: () => context.open('cabinet')),
+                ]),
+                SettingsGroup(children: [
+                  ListenableBuilder(
+                    listenable: badgeSources(app),
+                    builder: (context, _) {
+                      final all = badgesOf(app);
+                      return SettingsRow(icon: 'star', title: 'Достижения', detail: '${all.where((b) => b.earned).length} из ${all.length}', onTap: () => context.open('badges'));
+                    },
+                  ),
                 ]),
                 SettingsGroup(title: 'Настройки', top: 16, children: [
                   SettingsRow(icon: 'bell', title: 'Напоминания', onTap: () => context.open('notification-settings')),

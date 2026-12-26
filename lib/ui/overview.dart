@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../data/app_controller.dart';
 import '../data/schedule_model.dart';
+import '../data/session_items.dart';
+import '../domain/attendance.dart';
 import '../domain/deadline.dart';
 import '../domain/models.dart';
 import '../domain/notices.dart';
 import '../domain/now_card.dart';
+import '../domain/planned.dart' show sessionKinds;
 import '../domain/schedule.dart';
+import '../domain/subject_card.dart';
 import '../domain/time_utils.dart';
+import 'attendance_page.dart';
 import 'common.dart';
 import 'deadline_sheet.dart';
 import 'deadlines_page.dart';
@@ -16,7 +22,9 @@ import 'icons.dart';
 import 'lesson_card.dart';
 import 'lesson_route.dart';
 import 'notices_page.dart';
+import 'results_page.dart';
 import 'scope.dart';
+import 'session_page.dart';
 import 'settings_group.dart';
 import 'theme.dart';
 import 'widgets.dart' show scaled;
@@ -44,17 +52,20 @@ class _OverviewTabState extends State<OverviewTab> {
     return SafeArea(
       bottom: false,
       child: Derived<(ScheduleModel?, ({DateTime today, int minute}), int)>(
-        listenable: Listenable.merge([c.model, c.clock, c.store.notes, c.store.deadlines, c.store.prefs, c.store.selection, c.features, c.brand, c.session, c.auth.student, _day]),
-        read: () => (c.model.value, c.clock.value, c.store.notes.value.length + c.store.deadlines.value.hashCode + c.store.prefs.value.hashCode + c.store.selection.value.hashCode + c.features.value.hashCode + c.brand.value.hashCode + (c.session.value == null ? 0 : 1) + c.auth.student.value.hashCode + (_day.value?.millisecondsSinceEpoch ?? 0)),
+        listenable: Listenable.merge([c.model, c.teacherModel, c.clock, c.store.notes, c.store.deadlines, c.store.topics, c.store.results, c.store.marks, c.store.subjects, c.store.prefs, c.store.selection, c.features, c.brand, c.session, c.auth.student, _day]),
+        read: () => (_source(c), c.clock.value, c.store.notes.value.length + Object.hash(c.store.deadlines.value, c.store.topics.value, c.store.results.value, c.store.marks.value, c.store.subjects.value) + c.store.prefs.value.hashCode + c.store.selection.value.hashCode + c.features.value.hashCode + c.brand.value.hashCode + (c.session.value == null ? 0 : 1) + c.auth.student.value.hashCode + (_day.value?.millisecondsSinceEpoch ?? 0)),
         builder: (context, _) => _content(context),
       ),
     );
   }
 
+  ScheduleModel? _source(AppController c) => c.store.prefs.value.activeTeacher.isNotEmpty ? c.teacherModel.value : c.model.value;
+
   Widget _content(BuildContext context) {
     final app = context.app;
     final pal = context.pal;
-    final model = app.model.value;
+    final teacher = app.store.prefs.value.activeTeacher.isNotEmpty;
+    final model = _source(app);
     final today = app.clock.value.today;
     final minute = app.clock.value.minute;
     final sel = app.store.selection.value;
@@ -62,13 +73,17 @@ class _OverviewTabState extends State<OverviewTab> {
     final shown = picked ?? today;
     final onToday = sameDay(shown, today);
     final items = model?.items(today) ?? const <DayLesson>[];
-    String? holiday;
-    for (final h in model?.pkg.calendar?.holidays ?? const <Holiday>[]) {
-      if (h.date == ymd(today)) holiday = h.name;
-    }
+    final holiday = model == null ? null : dayOff(model.pkg, today);
+    final session = model == null ? const <SessionItem>[] : [for (final x in upcomingSession(model, today, minute)) if (daysBetween(today, x.date) case > 0 && <= 45) x];
+    final exam = session.where((x) => x.lesson.lesson.kind != 'consultation').firstOrNull;
+    final studying = items.any((x) => !sessionKinds.contains(x.lesson.kind));
+    final examToday = items.any((x) => (x.lesson.kind == 'exam' || x.lesson.kind == 'credit') && !lessonOver(today, x, today, minute));
+    final hero = exam != null && onToday && !studying && !examToday;
+    final rest = [for (final x in session) if (!hero || !identical(x.lesson, exam.lesson)) x];
+    final waiting = model == null || teacher ? const <SessionItem>[] : _waiting(app, model, today, minute);
     final card = model == null ? null : nowCardModel(items: items, minute: minute.toDouble(), today: true, dayOffName: holiday);
     final after = card == null ? null : _lessonAfter(card, items);
-    final changes = model?.pkg.lastChange?.changes ?? const <LessonChange>[];
+    final changes = model == null || teacher ? const <LessonChange>[] : visibleChanges(model.pkg, app.clock.now(), model.subgroup);
     final deadlines = app.store.deadlines.value;
     final openList = [for (final d in deadlines) if (!d.done) d]..sort(deadlineOrder);
     final overdue = overdueDeadlines(deadlines, today, minute);
@@ -81,7 +96,7 @@ class _OverviewTabState extends State<OverviewTab> {
       onRefresh: app.refreshAll,
       color: pal.link,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.paddingOf(context).bottom),
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
@@ -90,20 +105,32 @@ class _OverviewTabState extends State<OverviewTab> {
               Transform.translate(offset: const Offset(11, 0), child: Row(children: [action('Поиск', 'search', 'search'), const NoticeBell()])),
             ],
           ),
-          if (sel.group.isEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: PrimaryButton(label: 'Выбрать группу', onTap: () => context.open('groups'))),
+          if (sel.group.isEmpty && !teacher) Padding(padding: const EdgeInsets.only(top: 12), child: PrimaryButton(label: 'Выбрать группу', onTap: () => context.open('groups'))),
           if (model != null) ...[
             const SizedBox(height: 12),
             _DayStrip(model: model, today: today, selected: shown, onSelect: (d) => _day.value = sameDay(d, today) ? null : d),
           ],
-          if (model != null && card != null && onToday) ...[
+          if (hero) ...[const SizedBox(height: 12), SessionHero(item: exam, today: today, study: true)],
+          if (waiting.isNotEmpty) ...[
+            const _Label('Как прошло'),
+            _Island(children: [
+              for (final x in waiting.take(3))
+                _MoreRow(icon: 'result', title: x.lesson.lesson.subject, detail: 'Записать ${x.lesson.lesson.kind == 'credit' ? 'зачёт' : 'оценку'}', onTap: () => askResult(context, subject: x.lesson.lesson.subject, kind: x.lesson.lesson.kind)),
+            ]),
+          ],
+          if (model != null && card != null && onToday && (exam == null || items.isNotEmpty)) ...[
             const SizedBox(height: 12),
-            NowCard(model: card, date: today, group: sel.group, subgroup: sel.subgroup, names: app.names),
+            NowCard(model: card, date: today, group: sel.group, subgroup: sel.subgroup, names: app.names, teacher: teacher),
             if (after != null) ...[
               const _Label('Дальше'),
-              _Island(children: [_NextRow(lesson: after, date: today, group: sel.group, subgroup: sel.subgroup)]),
+              _Island(children: [_NextRow(lesson: after, date: today, group: sel.group, subgroup: sel.subgroup, teacher: teacher)]),
             ],
           ],
-          if (model != null && !onToday) _DayList(model: model, date: shown, group: sel.group, subgroup: sel.subgroup),
+          if (model != null && !onToday) _DayList(model: model, date: shown, group: sel.group, subgroup: sel.subgroup, teacher: teacher),
+          if (rest.isNotEmpty) ...[
+            _Label('Сессия', action: 'Вся', onAction: () => context.open('session')),
+            _Island(children: [for (final x in rest.take(3)) _SessionRow(item: x)]),
+          ],
           const _Label('Дедлайны'),
           _Island(children: [
             if (openList.isEmpty)
@@ -118,6 +145,10 @@ class _OverviewTabState extends State<OverviewTab> {
               ),
             ],
           ]),
+          if (model != null && !teacher) ...[
+            const _Label('Посещение'),
+            _Island(children: [_MoreRow(icon: 'check', title: 'Мои пропуски', detail: missesLabel(missesOf(app).total), onTap: () => context.open('attendance'))]),
+          ],
           _Label('Быстрые действия', action: 'Изменить', onAction: () => showQuickEditor(context)),
           const QuickActions(),
           if (changes.isNotEmpty) ...[
@@ -127,6 +158,14 @@ class _OverviewTabState extends State<OverviewTab> {
         ],
       ),
     );
+  }
+
+  List<SessionItem> _waiting(AppController app, ScheduleModel model, DateTime today, int minute) {
+    final known = {for (final r in app.store.results.value) r.id};
+    return [
+      for (final x in sessionItems(model))
+        if (x.lesson.lesson.kind != 'consultation' && recentlyPassed(x.date, today) && lessonOver(x.date, x.lesson, today, minute) && !known.contains('${x.lesson.lesson.kind}|${x.lesson.lesson.subject}')) x,
+    ];
   }
 
   DayLesson? _lessonAfter(NowCardModel card, List<DayLesson> items) {
@@ -170,15 +209,15 @@ class _DayStrip extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.only(top: 8, bottom: 8),
                   decoration: BoxDecoration(
-                    color: isSel ? c.tint : c.surface,
+                    color: isSel ? c.dayOn : c.surface,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: isToday && !isSel ? c.link : Colors.transparent),
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(dayShort[isoDay(day)], style: T.dayName.copyWith(color: isSel || isToday ? c.link : c.muted)),
-                      SizedBox(height: scaled(context, 26), child: Center(child: Text('${day.day}', style: (isSel ? T.dayNumSel : T.dayNum).copyWith(color: isSel || isToday ? c.link : (off ? c.muted : c.text))))),
+                      Text(dayShort[isoDay(day)], style: T.dayName.copyWith(color: isSel ? c.dayOnText : (isToday ? c.link : c.muted))),
+                      SizedBox(height: scaled(context, 26), child: Center(child: Text('${day.day}', style: (isSel ? T.dayNumSel : T.dayNum).copyWith(color: isSel ? c.dayOnText : (isToday ? c.link : (off ? c.muted : c.text)))))),
                       SizedBox(
                         height: 5,
                         child: Row(
@@ -188,7 +227,7 @@ class _DayStrip extends StatelessWidget {
                             for (var n = 0; n < kinds.length; n++)
                               Padding(
                                 padding: EdgeInsets.only(left: n == 0 ? 0 : 3),
-                                child: Container(width: 5, height: 5, decoration: BoxDecoration(shape: BoxShape.circle, color: c.kindTone(kinds[n])?.$1 ?? c.axis)),
+                                child: Container(width: 5, height: 5, decoration: BoxDecoration(shape: BoxShape.circle, color: isSel && c.daySolid ? null : (c.kindTone(kinds[n])?.$1 ?? c.axis), border: isSel && c.daySolid ? Border.all(color: c.dayOnText, width: 1) : null)),
                               ),
                           ],
                         ),
@@ -206,30 +245,31 @@ class _DayStrip extends StatelessWidget {
 }
 
 class _DayList extends StatelessWidget {
-  const _DayList({required this.model, required this.date, required this.group, required this.subgroup});
+  const _DayList({required this.model, required this.date, required this.group, required this.subgroup, required this.teacher});
   final ScheduleModel model;
   final DateTime date;
   final String group;
   final int subgroup;
+  final bool teacher;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    final seen = <int>{};
-    final items = [for (final it in model.items(date)) if (seen.add(it.num)) it];
+    final seen = <String>{};
+    final items = [for (final it in model.items(date)) if (seen.add('${it.num}|${it.lesson.subject}')) it];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Label('${dayNames[isoDay(date)]}, ${formatDayDate(date)}${items.isEmpty ? '' : ' · ${pluralLessons(items.length)}'}'),
+        _Label('${dayNames[isoDay(date)]}, ${formatDayDate(date)}${items.isEmpty ? '' : ' · ${pluralLessons(pairsCount(items))}'}'),
         if (items.isEmpty)
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(groupRadius)),
-            child: Text('Свободный день'.cased, style: T.body.copyWith(color: c.muted)),
+            decoration: surfaceDecoration(c, groupRadius),
+            child: Text(dayOff(model.pkg, date) ?? 'Свободный день', style: T.body.copyWith(color: c.muted)),
           )
         else
-          _Island(children: [for (final it in items) _NextRow(lesson: it, date: date, group: group, subgroup: subgroup)]),
+          _Island(children: [for (final it in items) _NextRow(lesson: it, date: date, group: group, subgroup: subgroup, teacher: teacher)]),
       ],
     );
   }
@@ -307,25 +347,29 @@ class _Island extends StatelessWidget {
     return Container(
       width: double.infinity,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(groupRadius)),
+      decoration: surfaceDecoration(c, groupRadius),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
     );
   }
 }
 
 class _NextRow extends StatelessWidget {
-  const _NextRow({required this.lesson, required this.date, required this.group, required this.subgroup});
+  const _NextRow({required this.lesson, required this.date, required this.group, required this.subgroup, required this.teacher});
   final DayLesson lesson;
   final DateTime date;
   final String group;
   final int subgroup;
+  final bool teacher;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
     return Tap(
       label: '${shortTime(lesson.bell.start)}, ${lesson.lesson.subject}',
-      onTap: () => openLesson(context, date: date, group: group, subgroup: subgroup, key: lesson.key, slot: lesson.num),
+      onTap: () {
+        final (g, s) = _lessonTarget(lesson, teacher, group, subgroup);
+        openLesson(context, date: date, group: g, subgroup: s, key: lesson.key, slot: lesson.num);
+      },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
@@ -337,7 +381,7 @@ class _NextRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(lesson.lesson.subject, maxLines: 3, overflow: TextOverflow.ellipsis, style: T.subject.copyWith(color: c.text)),
+                  Text(shownSubject(context.app.store.subjects.value, lesson.lesson.subject), maxLines: 3, overflow: TextOverflow.ellipsis, style: T.subject.copyWith(color: c.text)),
                   const SizedBox(height: 4),
                   Align(alignment: Alignment.centerLeft, child: KindChip(kind: lesson.lesson.kind, solid: true)),
                 ],
@@ -345,6 +389,33 @@ class _NextRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SessionRow extends StatelessWidget {
+  const _SessionRow({required this.item});
+  final SessionItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    final lesson = item.lesson.lesson;
+    return Tap(
+      label: '${lesson.subject}, ${sessionWhen(item)}',
+      onTap: () => openSessionItem(context, item),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(lesson.subject, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.subject.copyWith(color: c.text)),
+          const SizedBox(height: 4),
+          Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            KindChip(kind: lesson.kind, solid: true),
+            Text(sessionWhen(item), style: T.caption.copyWith(color: c.muted)),
+            if (roomsLabel(lesson) != noRoomLabel) Text('ауд. ${roomsLabel(lesson)}', style: T.caption.copyWith(color: c.muted)),
+          ]),
+        ]),
       ),
     );
   }
@@ -429,12 +500,13 @@ class _MoreRow extends StatelessWidget {
 }
 
 class NowCard extends StatelessWidget {
-  const NowCard({super.key, required this.model, required this.date, required this.group, required this.subgroup, required this.names});
+  const NowCard({super.key, required this.model, required this.date, required this.group, required this.subgroup, required this.names, this.teacher = false});
   final NowCardModel model;
   final DateTime date;
   final String group;
   final int subgroup;
   final Map<String, String> names;
+  final bool teacher;
 
   String? get _countdown {
     final minutes = model.countdown;
@@ -459,18 +531,19 @@ class NowCard extends StatelessWidget {
     final body = Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(groupRadius)),
+      decoration: surfaceDecoration(c, groupRadius),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (lesson != null) ...[
-            Text(lesson.lesson.subject, maxLines: 3, overflow: TextOverflow.ellipsis, style: base),
+            Text(shownSubject(context.app.store.subjects.value, lesson.lesson.subject), maxLines: 3, overflow: TextOverflow.ellipsis, style: base),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               KindChip(kind: lesson.lesson.kind, solid: true),
               if (rooms != noRoomLabel) Text('ауд. $rooms', style: T.caption.copyWith(color: c.muted)),
             ]),
             if (countdown != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(countdown, style: T.captionSemi.copyWith(color: c.link))),
+            if (!teacher && context.app.store.prefs.value.markButtons) MarkRow(app: context.app, date: date, lesson: lesson, padding: const EdgeInsets.only(top: 4)),
           ] else
             Text(model.title.cased, style: base),
         ],
@@ -479,8 +552,14 @@ class NowCard extends StatelessWidget {
     if (lesson == null) return body;
     return Tap(
       label: '${model.title}: ${lesson.lesson.subject}',
-      onTap: () => openLesson(context, date: date, group: group, subgroup: subgroup, key: lesson.key, slot: lesson.num),
+      onTap: () {
+        final (g, s) = _lessonTarget(lesson, teacher, group, subgroup);
+        openLesson(context, date: date, group: g, subgroup: s, key: lesson.key, slot: lesson.num);
+      },
       child: body,
     );
   }
 }
+
+(String, int) _lessonTarget(DayLesson item, bool teacher, String group, int subgroup) =>
+    teacher ? (item.lesson.stream.firstOrNull?.code ?? group, item.lesson.subgroup) : (group, subgroup);

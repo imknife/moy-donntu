@@ -10,6 +10,16 @@ const deadlineBucketTitles = {
   DeadlineBucket.done: 'Выполнено',
 };
 
+class DeadlineStep {
+  const DeadlineStep(this.title, {this.done = false});
+  final String title;
+  final bool done;
+
+  factory DeadlineStep.fromJson(Map<String, dynamic> j) => DeadlineStep(j['title'] as String, done: j['done'] as bool? ?? false);
+
+  Map<String, dynamic> toJson() => {'title': title, if (done) 'done': true};
+}
+
 class Deadline {
   const Deadline({
     required this.id,
@@ -24,6 +34,7 @@ class Deadline {
     this.details = '',
     this.done = false,
     this.remindMinutes,
+    this.steps = const [],
   });
   final String id;
   final String title;
@@ -37,6 +48,9 @@ class Deadline {
   final String details;
   final bool done;
   final int? remindMinutes;
+  final List<DeadlineStep> steps;
+
+  int get stepsDone => steps.where((s) => s.done).length;
 
   factory Deadline.fromJson(Map<String, dynamic> j) => Deadline(
         id: j['id'] as String,
@@ -51,6 +65,7 @@ class Deadline {
         details: j['details'] as String? ?? '',
         done: j['done'] as bool? ?? false,
         remindMinutes: (j['remindMinutes'] as num?)?.toInt(),
+        steps: [for (final s in (j['steps'] as List? ?? const [])) DeadlineStep.fromJson(s as Map<String, dynamic>)],
       );
 
   Map<String, dynamic> toJson() => {
@@ -66,9 +81,10 @@ class Deadline {
         if (details.isNotEmpty) 'details': details,
         if (done) 'done': true,
         if (remindMinutes != null) 'remindMinutes': remindMinutes,
+        if (steps.isNotEmpty) 'steps': [for (final s in steps) s.toJson()],
       };
 
-  Deadline copyWith({String? title, String? due, String? time, bool clearTime = false, String? subject, bool clearSubject = false, String? details, bool? done, int? remindMinutes, bool clearRemind = false}) => Deadline(
+  Deadline copyWith({String? title, String? due, String? time, bool clearTime = false, String? subject, bool clearSubject = false, String? details, bool? done, int? remindMinutes, bool clearRemind = false, List<DeadlineStep>? steps}) => Deadline(
         id: id,
         title: title ?? this.title,
         due: due ?? this.due,
@@ -81,6 +97,7 @@ class Deadline {
         details: details ?? this.details,
         done: done ?? this.done,
         remindMinutes: clearRemind ? null : (remindMinutes ?? this.remindMinutes),
+        steps: steps ?? this.steps,
       );
 
   DateTime? get dueDate => parseYmd(due);

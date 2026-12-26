@@ -3,18 +3,23 @@ import 'package:flutter/material.dart';
 import '../data/app_controller.dart';
 import '../domain/models.dart';
 import '../domain/notices.dart';
+import '../domain/schedule.dart';
 import 'common.dart';
 import 'icons.dart';
 import 'scope.dart';
 import 'settings_group.dart';
 import 'theme.dart';
+import 'update_ui.dart';
 import 'derived.dart';
 
-Listenable noticeSources(AppController app) => Listenable.merge([app.model, app.store.deadlines, app.auth.feed, app.session, app.clock, app.store.prefs]);
+Listenable noticeSources(AppController app) => Listenable.merge([app.model, app.store.deadlines, app.auth.feed, app.session, app.clock, app.store.prefs, app.updates]);
 
 List<Notice> noticesOf(AppController app) {
-  final changes = app.model.value?.pkg.lastChange?.changes ?? const <LessonChange>[];
+  final model = app.store.prefs.value.activeTeacher.isEmpty ? app.model.value : null;
+  final changes = model == null ? const <LessonChange>[] : visibleChanges(model.pkg, app.clock.now(), model.subgroup);
   final feed = app.session.value == null ? null : app.auth.feed.value.data;
+  final update = app.updates.value;
+  final pending = update.pending ? update.info : null;
   return buildNotices(
     changes: changes,
     deadlines: app.store.deadlines.value,
@@ -22,6 +27,8 @@ List<Notice> noticesOf(AppController app) {
     minute: app.clock.value.minute,
     feedAbsences: feed?.absences ?? 0,
     feedUnread: feed?.unread ?? 0,
+    updateBuild: pending?.build ?? 0,
+    updateText: pending == null ? '' : updateLabel(pending),
   );
 }
 
@@ -105,7 +112,11 @@ class NotificationsPage extends StatelessWidget {
                     read: read.contains(n.id),
                     onTap: () {
                       markNoticesRead(app, [n.id]);
-                      context.open(n.route);
+                      if (n.route == 'update') {
+                        showUpdateSheet(context);
+                      } else {
+                        context.open(n.route);
+                      }
                     },
                   ),
               ]),
@@ -139,7 +150,7 @@ class _NoticeRow extends StatelessWidget {
               Container(
                 width: 32,
                 height: 32,
-                decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
                 alignment: Alignment.center,
                 child: AppIcon(notice.icon, size: 18, color: read ? c.muted : c.text),
               ),

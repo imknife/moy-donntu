@@ -56,9 +56,11 @@ class _ReminderSheetBodyState extends State<ReminderSheetBody> {
     setState(() => _busy = true);
     final native = widget.controller.native;
     await native.requestNotifications();
-    final id = Object.hash(ymd(widget.date), widget.lesson.key) & 0xFFFF;
+    final id = stableId('${ymd(widget.date)}|${widget.lesson.key}');
     final it = widget.lesson;
-    final placed = await native.scheduleManual(id, model.triggerMillis, it.lesson.subject, 'Через ${model.minutes} мин · ${kindLabel[it.lesson.kind] ?? ''} · ${roomsLabel(it.lesson)}');
+    final body = 'Через ${model.minutes} мин · ${kindLabel[it.lesson.kind] ?? ''} · ${roomsLabel(it.lesson)}';
+    final placed = await native.scheduleManual(id, model.triggerMillis, it.lesson.subject, body);
+    if (placed) widget.controller.store.saveReminder(SetReminder(id: id, at: model.triggerMillis, title: it.lesson.subject, body: body));
     if (!mounted) return;
     showToast(context, placed ? 'Напоминание поставлено' : 'Не удалось поставить напоминание');
     Navigator.of(context).pop();

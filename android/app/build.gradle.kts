@@ -29,6 +29,13 @@ android {
         versionName = flutter.versionName
     }
 
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            excludes += setOf("lib/x86/**", "lib/x86_64/**", "lib/armeabi-v7a/**")
+        }
+    }
+
     signingConfigs {
         create("release") {
             if (releaseKeys.isNotEmpty()) {
@@ -44,6 +51,12 @@ android {
         release {
             signingConfig = signingConfigs.getByName(if (releaseKeys.isNotEmpty()) "release" else "debug")
         }
+    }
+}
+
+tasks.matching { it.name == "copyFlutterAssetsRelease" }.configureEach {
+    doLast {
+        outputs.files.asFileTree.matching { include("**/lucide_icons_flutter/assets/build_font/*.ttf") }.forEach { it.delete() }
     }
 }
 

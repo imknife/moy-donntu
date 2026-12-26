@@ -55,15 +55,15 @@ class _Chip extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.only(top: 2, bottom: 3),
                 decoration: BoxDecoration(
-                  color: sel ? c.tint : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
+                  color: sel ? c.dayOn : Colors.transparent,
+                  borderRadius: rounded(10),
                   border: Border.all(color: isToday && !sel ? c.link : Colors.transparent),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(dayShort[isoDay(day)], style: T.dayName.copyWith(color: accent ? c.link : c.muted)),
-                    SizedBox(height: scaled(context, 24), child: Center(child: Text('${day.day}', style: (sel ? T.dayNumSel : T.dayNum).copyWith(color: accent ? c.link : c.text)))),
+                    Text(dayShort[isoDay(day)], style: T.dayName.copyWith(color: sel ? c.dayOnText : (accent ? c.link : c.muted))),
+                    SizedBox(height: scaled(context, 24), child: Center(child: Text('${day.day}', style: (sel ? T.dayNumSel : T.dayNum).copyWith(color: sel ? c.dayOnText : (accent ? c.link : c.text))))),
                     const SizedBox(height: 1),
                     SizedBox(
                       height: 4,
@@ -73,7 +73,7 @@ class _Chip extends StatelessWidget {
                           for (var n = 0; n < kinds.length; n++)
                             Padding(
                               padding: EdgeInsets.only(left: n == 0 ? 0 : 3),
-                              child: Container(width: 4, height: 4, decoration: BoxDecoration(shape: BoxShape.circle, color: c.kindTone(kinds[n])?.$1 ?? c.axis)),
+                              child: Container(width: 4, height: 4, decoration: BoxDecoration(shape: BoxShape.circle, color: sel && c.daySolid ? null : (c.kindTone(kinds[n])?.$1 ?? c.axis), border: sel && c.daySolid ? Border.all(color: c.dayOnText, width: 1) : null)),
                             ),
                         ],
                       ),

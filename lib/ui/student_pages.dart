@@ -103,7 +103,7 @@ class StudentDocument extends StatelessWidget {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: dark ? const [Color(0xFF24507A), Color(0xFF14283C)] : const [Color(0xFF1B8AD6), Color(0xFF005A93)]),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: rounded(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -157,7 +157,7 @@ class GradeSquare extends StatelessWidget {
       child: Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(size * 0.3)),
+        decoration: BoxDecoration(color: bg, borderRadius: rounded(size * 0.3)),
         alignment: Alignment.center,
         child: badge.value == '✓' ? AppIcon('check', size: size * 0.5, color: fg) : Text(badge.value, style: T.heading.copyWith(color: fg, fontSize: size * 0.5, height: 1.2, fontWeight: FontWeight.w700)),
       ),
@@ -273,7 +273,7 @@ class _GradebookPageState extends State<GradebookPage> {
                           child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
                             Text(s.avg == null ? '–' : decimalComma(s.avg, 1), style: T.micro.copyWith(color: !_all && s.sem == sem ? c.link : c.muted, fontSize: 11)),
                             const SizedBox(height: 3),
-                            Container(height: s.avg == null ? 6 : 10 + ((s.avg! - 2) / 3 * 34).round().toDouble(), decoration: BoxDecoration(color: !_all && s.sem == sem ? c.link : c.muted, borderRadius: BorderRadius.circular(6))),
+                            Container(height: s.avg == null ? 6 : 10 + ((s.avg! - 2) / 3 * 34).round().toDouble(), decoration: BoxDecoration(color: !_all && s.sem == sem ? c.link : c.muted, borderRadius: rounded(6))),
                             const SizedBox(height: 3),
                             Text('${s.sem}', style: T.micro.copyWith(color: !_all && s.sem == sem ? c.link : c.muted, fontSize: 11)),
                           ]),
@@ -410,7 +410,7 @@ class _CabinetPageState extends State<CabinetPage> {
           child: Container(
             padding: const EdgeInsets.all(12),
             margin: const EdgeInsets.symmetric(horizontal: 4),
-            decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(14)),
+            decoration: surfaceDecoration(c, 14),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(label, style: T.micro.copyWith(color: c.muted)), Text(value, style: T.heading.copyWith(color: c.text, fontSize: 20))]),
           ),
         );

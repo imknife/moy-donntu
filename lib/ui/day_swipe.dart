@@ -13,7 +13,7 @@ class DaySwipe extends StatefulWidget {
 }
 
 class _DaySwipeState extends State<DaySwipe> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 200));
+  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 120));
   double _offset = 0;
   double _from = 0;
   double _to = 0;
@@ -72,9 +72,9 @@ class _DaySwipeState extends State<DaySwipe> with SingleTickerProviderStateMixin
   void _end(DragEndDetails details) {
     final velocity = details.primaryVelocity ?? 0;
     final width = _width;
-    final byDistance = _offset.abs() > width * 0.28;
-    final byVelocity = velocity.abs() > 600 && (velocity < 0) == (_offset <= 0) && _offset.abs() > 8;
-    final flickWithoutDrag = velocity.abs() > 600 && _offset.abs() <= 8;
+    final byDistance = _offset.abs() > width * 0.2;
+    final byVelocity = velocity.abs() > 350 && (velocity < 0) == (_offset <= 0) && _offset.abs() > 8;
+    final flickWithoutDrag = velocity.abs() > 350 && _offset.abs() <= 8;
     if (!byDistance && !byVelocity && !flickWithoutDrag) {
       _animate(0);
       return;
@@ -82,7 +82,7 @@ class _DaySwipeState extends State<DaySwipe> with SingleTickerProviderStateMixin
     final step = byDistance ? (_offset < 0 ? 1 : -1) : (velocity < 0 ? 1 : -1);
     _animate(-step * width, then: () {
       widget.onStep(step);
-      setState(() => _offset = step * width * 0.35);
+      setState(() => _offset = step * width * 0.2);
       _animate(0);
     });
   }
@@ -101,7 +101,7 @@ class _DaySwipeState extends State<DaySwipe> with SingleTickerProviderStateMixin
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: widget.minHeight > 0 ? widget.minHeight : MediaQuery.sizeOf(context).height * 0.6),
             child: Opacity(
-              opacity: 1 - 0.55 * progress,
+              opacity: 1 - 0.3 * progress,
               child: Transform.translate(offset: Offset(_offset, 0), child: widget.child),
             ),
           ),

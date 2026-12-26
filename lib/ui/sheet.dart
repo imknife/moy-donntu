@@ -21,7 +21,7 @@ Future<R?> showAppSheet<R>(
     useSafeArea: true,
     backgroundColor: c.background,
     barrierColor: Colors.black.withValues(alpha: 0.45),
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
     clipBehavior: Clip.antiAlias,
     builder: (ctx) => AppSheet(title: title, subtitle: subtitle, tall: tall, scrollable: scrollable, child: Builder(builder: builder)),
   );
@@ -42,7 +42,7 @@ class AppSheet extends StatelessWidget {
     final keyboard = media.viewInsets.bottom;
     final height = media.size.height - media.padding.top;
     final header = Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -112,7 +112,7 @@ class SheetGroup extends StatelessWidget {
         Container(
           width: double.infinity,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(18)),
+          decoration: surfaceDecoration(c, 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
         ),
       ],
@@ -144,7 +144,7 @@ class SheetSwitchRow extends StatelessWidget {
                 Container(
                   width: 36,
                   height: 36,
-                  decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(10)),
+                  decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
                   alignment: Alignment.center,
                   child: AppIcon(icon!, size: 20, color: c.text),
                 ),
@@ -184,13 +184,13 @@ class SwitchPill extends StatelessWidget {
       height: 28,
       padding: const EdgeInsets.all(3),
       alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-      decoration: BoxDecoration(color: value ? c.link : c.track, borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(color: value ? c.link : (c.dark ? c.switchOff : c.track), borderRadius: rounded(14)),
       child: AnimatedContainer(
         duration: duration,
         curve: Curves.easeOutCubic,
         width: 22,
         height: 22,
-        decoration: BoxDecoration(color: value ? c.onLink : c.surface, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: value ? 0.18 : 0.1), blurRadius: 3, offset: const Offset(0, 1))]),
+        decoration: BoxDecoration(color: value ? c.onLink : (c.dark ? c.switchThumb : c.surface), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: value ? 0.18 : 0.1), blurRadius: 3, offset: const Offset(0, 1))]),
       ),
     );
   }
@@ -251,7 +251,7 @@ class SheetChip extends StatelessWidget {
         curve: Curves.easeOutCubic,
         constraints: const BoxConstraints(minHeight: 40),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(color: selected ? c.segmentOn : c.surface, borderRadius: BorderRadius.circular(20)),
+        decoration: BoxDecoration(color: selected ? c.segmentOn : c.surface, borderRadius: rounded(20)),
         child: AnimatedDefaultTextStyle(
           duration: context.motionEnabled ? const Duration(milliseconds: 180) : Duration.zero,
           style: T.captionSemi.copyWith(color: selected ? c.segmentOnText : c.text),
@@ -278,7 +278,7 @@ class SheetButton extends StatelessWidget {
         height: 52,
         width: double.infinity,
         alignment: Alignment.center,
-        decoration: BoxDecoration(color: enabled ? c.segmentOn : c.track, borderRadius: BorderRadius.circular(26)),
+        decoration: BoxDecoration(color: enabled ? c.segmentOn : c.track, borderRadius: rounded(26)),
         child: Text(label.cased, style: T.subject.copyWith(color: enabled ? c.segmentOnText : c.muted)),
       ),
     );
@@ -330,7 +330,7 @@ class SelectorPill extends StatelessWidget {
       child: Container(
         height: 40,
         padding: const EdgeInsets.fromLTRB(14, 0, 10, 0),
-        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(20)),
+        decoration: surfaceDecoration(c, 20),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

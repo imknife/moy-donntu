@@ -1,3 +1,4 @@
+import 'planned.dart';
 
 class Bell {
   const Bell({required this.num, required this.start, required this.end, required this.startMinutes, required this.endMinutes});
@@ -190,6 +191,7 @@ class GroupPackage {
     required this.lessons,
     required this.overrides,
     required this.lastChange,
+    this.planned = const [],
     this.contentHash = '',
     this.updatedAt = '',
     this.version = 0,
@@ -204,6 +206,21 @@ class GroupPackage {
   final List<Lesson> lessons;
   final List<Override> overrides;
   final LastChange? lastChange;
+  final List<PlannedEvent> planned;
+
+  GroupPackage copyWith({List<PlannedEvent>? planned, AcademicCalendar? calendar, List<Lesson>? lessons, List<Override>? overrides}) => GroupPackage(
+        code: code,
+        semesterStart: semesterStart,
+        bells: bells,
+        calendar: calendar ?? this.calendar,
+        lessons: lessons ?? this.lessons,
+        overrides: overrides ?? this.overrides,
+        lastChange: lastChange,
+        planned: planned ?? this.planned,
+        contentHash: contentHash,
+        updatedAt: updatedAt,
+        version: version,
+      );
 
   factory GroupPackage.fromJson(Map<String, dynamic> j) => GroupPackage(
         code: (j['group'] as Map<String, dynamic>)['code'] as String,

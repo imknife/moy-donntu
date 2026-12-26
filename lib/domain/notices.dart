@@ -37,8 +37,13 @@ List<Notice> buildNotices({
   required int minute,
   int feedAbsences = 0,
   int feedUnread = 0,
+  int updateBuild = 0,
+  String updateText = '',
 }) {
   final notices = <Notice>[];
+  if (updateBuild > 0) {
+    notices.add(Notice(id: 'update:$updateBuild', icon: 'sync', title: 'Доступно обновление', text: updateText, route: 'update'));
+  }
   for (final change in changes) {
     final (verb, tail) = changeVerb(change);
     notices.add(Notice(

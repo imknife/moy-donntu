@@ -108,6 +108,7 @@ void main() {
       await pumpApp(tester, c);
       await go(tester, '/search');
       await tester.enterText(find.byType(TextField), 'яяяяя');
+      await tester.pump();
       await pumpUntilFound(tester, find.text('Ничего не найдено'));
       expect(find.text('Ничего не найдено'), findsOneWidget);
       for (final kind in ['Аудитории', 'Группы']) {
@@ -148,8 +149,8 @@ void main() {
       final c = await makeController(group: 'ПИ-25а', subgroup: 1);
       await pumpApp(tester, c);
       await go(tester, '/teacher?name=${Uri.encodeComponent(name)}');
-      await pumpUntilFound(tester, find.text('Ничего не найдено'));
-      expect(find.text('Ничего не найдено'), findsOneWidget);
+      await pumpUntilFound(tester, find.text('Сделать моим'));
+      expect(find.textContaining('Свободный день'), findsWidgets);
       await unmount(tester);
     });
 

@@ -159,7 +159,7 @@ class _Card extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: context.pal.surface, borderRadius: BorderRadius.circular(groupRadius)),
+      decoration: surfaceDecoration(context.pal, groupRadius),
       child: child,
     );
   }
@@ -175,7 +175,7 @@ class _Stat extends StatelessWidget {
     final c = context.pal;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
-      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(groupRadius)),
+      decoration: surfaceDecoration(c, groupRadius),
       child: Column(
         children: [
           Text(value, style: T.title.copyWith(fontSize: 28, height: 32 / 28, color: c.text)),
@@ -303,7 +303,7 @@ class _Insights extends StatelessWidget {
     if (rows.isEmpty) return const SizedBox.shrink();
     return Container(
       width: double.infinity,
-      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(groupRadius)),
+      decoration: surfaceDecoration(c, groupRadius),
       child: Column(
         children: [
           for (var i = 0; i < rows.length; i++) ...[
@@ -332,10 +332,10 @@ class LoadPage extends StatelessWidget {
       title: 'Нагрузка',
       children: [
         Derived<int>(
-          listenable: Listenable.merge([app.model, app.clock]),
-          read: () => Object.hash(app.model.value, app.clock.value),
+          listenable: Listenable.merge([app.model, app.teacherModel, app.store.prefs, app.clock]),
+          read: () => Object.hash(app.model.value, app.teacherModel.value, app.store.prefs.value.activeTeacher, app.clock.value),
           builder: (context, _) {
-            final model = app.model.value;
+            final model = app.store.prefs.value.activeTeacher.isNotEmpty ? app.teacherModel.value : app.model.value;
             if (model == null) return const EmptyBox(icon: 'chart', title: 'Расписание не загружено');
             return LoadAnalysis(model: model, today: app.clock.value.today);
           },

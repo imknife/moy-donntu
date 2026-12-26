@@ -59,6 +59,19 @@ class ChangesPage extends StatefulWidget {
 
 class _ChangesPageState extends State<ChangesPage> {
   final Set<int> _flipped = {};
+  bool _asked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked) return;
+    _asked = true;
+    final app = context.app;
+    final group = app.store.selection.value.group;
+    if (group.isEmpty) return;
+    final resource = app.hub.watch(changesSpec(group));
+    if (resource.value.hasData) WidgetsBinding.instance.addPostFrameCallback((_) => resource.refresh());
+  }
 
   bool _isOpen(List<ChangeVersion> versions, ChangeVersion v) {
     final newest = versions.map((x) => x.version).reduce(math.max);
@@ -166,7 +179,7 @@ class _VersionIsland extends StatelessWidget {
     return Container(
       width: double.infinity,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: c.island, borderRadius: BorderRadius.circular(groupRadius)),
+      decoration: surfaceDecoration(c, groupRadius),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

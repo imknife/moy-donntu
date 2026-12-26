@@ -149,6 +149,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(c.store.prefs.value.startScreen, 'overview');
     await go(tester, '/appearance');
+    await tester.ensureVisible(find.text('Крупный'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Крупный'));
     await tester.pumpAndSettle();
     expect(c.store.prefs.value.largeText, isTrue);
@@ -173,7 +175,7 @@ void main() {
     expect(find.text('ПЕРИОДЫ'), findsOneWidget);
     await go(tester, '/session');
     await wait(tester);
-    expect(find.textContaining('ДО СЕССИИ'), findsOneWidget);
+    expect(find.text('ЭКЗАМЕНЫ'), findsOneWidget);
     await go(tester, '/links');
     expect(find.text('Сайт ДонНТУ'), findsOneWidget);
     await go(tester, '/changes');

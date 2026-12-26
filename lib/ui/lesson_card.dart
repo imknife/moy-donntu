@@ -2,11 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/schedule_model.dart';
 import '../domain/notes.dart';
 import '../domain/schedule.dart';
+import '../domain/subject_card.dart';
 import '../domain/time_utils.dart';
+import 'appearance.dart';
 import 'derived.dart';
 import 'icons.dart';
 import 'theme.dart';
@@ -26,34 +29,52 @@ int _phase(DayLesson it, int minute) {
 }
 
 class LessonCard extends StatelessWidget {
-  const LessonCard({super.key, required this.row, required this.names, required this.clock, required this.notes, required this.isToday, required this.onOpen});
+  const LessonCard({super.key, required this.row, required this.names, required this.clock, required this.notes, required this.isToday, required this.onOpen, required this.subjects, this.onMenu, this.footer});
   final CardRow row;
   final Map<String, String> names;
   final MskClock clock;
   final ValueListenable<List<Note>> notes;
   final bool isToday;
   final void Function(CardRow row) onOpen;
+  final ValueListenable<SubjectCards> subjects;
+  final void Function(CardRow row)? onMenu;
+  final Widget? footer;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Derived<SubjectCard>(listenable: subjects, read: () => cardOf(subjects.value, row.item.lesson.subject), builder: _content);
+
+  Widget _content(BuildContext context, SubjectCard subject) {
     final card = isToday
         ? Derived<int>(
             listenable: clock,
             read: () => _phase(row.item, clock.value.minute),
-            builder: (context, phase) => _CardBody(row: row, names: names, notes: notes, phase: phase, minute: clock.value.minute),
+            builder: (context, phase) => _CardBody(row: row, names: names, notes: notes, phase: phase, minute: clock.value.minute, subject: subject),
           )
-        : _CardBody(row: row, names: names, notes: notes, phase: 0, minute: -1);
-    return Tap(label: '${shortTime(row.item.bell.start)}–${shortTime(row.item.bell.end)}, ${kindLabel[row.item.lesson.kind]}, ${row.item.lesson.subject}', onTap: () => onOpen(row), child: card);
+        : _CardBody(row: row, names: names, notes: notes, phase: 0, minute: -1, subject: subject);
+    final menu = onMenu;
+    final tappable = Tap(
+      label: '${shortTime(row.item.bell.start)}–${shortTime(row.item.bell.end)}, ${kindLabel[row.item.lesson.kind]}, ${row.item.lesson.subject}',
+      onTap: () => onOpen(row),
+      onLongPress: menu == null
+          ? null
+          : () {
+              HapticFeedback.mediumImpact();
+              menu(row);
+            },
+      child: card,
+    );
+    return footer == null ? tappable : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [tappable, footer!]);
   }
 }
 
 class _CardBody extends StatelessWidget {
-  const _CardBody({required this.row, required this.names, required this.notes, required this.phase, required this.minute});
+  const _CardBody({required this.row, required this.names, required this.notes, required this.phase, required this.minute, required this.subject});
   final CardRow row;
   final Map<String, String> names;
   final ValueListenable<List<Note>> notes;
   final int phase;
   final int minute;
+  final SubjectCard subject;
 
   @override
   Widget build(BuildContext context) {
@@ -107,7 +128,14 @@ class _CardBody extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(lesson.subject, maxLines: 3, overflow: TextOverflow.ellipsis, style: T.subject.copyWith(color: past ? c.muted : c.text)),
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (subject.color != 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6, right: 8),
+                        child: Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: readableOn(Color(subject.color), c.surface, ratio: 3))),
+                      ),
+                    Expanded(child: Text(subject.short.isEmpty ? lesson.subject : subject.short, maxLines: 3, overflow: TextOverflow.ellipsis, style: T.subject.copyWith(color: past ? c.muted : c.text))),
+                  ]),
                   const SizedBox(height: 4),
                   Wrap(
                     spacing: 6,
@@ -280,7 +308,7 @@ class CancelledCard extends StatelessWidget {
         width: double.infinity,
         constraints: const BoxConstraints(minHeight: 68),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+        decoration: surfaceDecoration(c, 16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

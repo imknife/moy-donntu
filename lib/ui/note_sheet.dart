@@ -181,7 +181,7 @@ class _NoteSheetBodyState extends State<NoteSheetBody> {
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+                decoration: surfaceDecoration(c, 16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('Чеклист · ${todo.done} из ${todo.total}'.cased, style: T.caption.copyWith(color: c.muted)),
                   NoteBody(text: _text.text, onlyTodo: true, onToggle: (i) => _setText(toggleLine(_text.text, i))),

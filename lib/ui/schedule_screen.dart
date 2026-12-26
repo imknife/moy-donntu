@@ -1,10 +1,10 @@
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 
 import '../data/app_controller.dart';
 import '../data/schedule_model.dart';
 import '../data/resources.dart';
 import '../data/specs.dart';
-import '../data/teacher_package.dart';
 import '../domain/directory.dart';
 import '../domain/models.dart';
 import '../domain/schedule.dart';
@@ -14,8 +14,14 @@ import 'day_pager.dart';
 import 'derived.dart';
 import 'group_picker.dart';
 import 'icons.dart';
+import 'day_feed.dart';
+import 'lesson_menu.dart';
 import 'motion.dart';
+import 'not_found.dart';
 import 'notices_page.dart';
+import 'saved_schedules.dart';
+import 'share_sheet.dart';
+import 'widgets.dart' show BackBar;
 import 'schedule_filter.dart';
 import 'schedule_header_parts.dart';
 import 'scope.dart';
@@ -25,9 +31,10 @@ import 'week_month.dart';
 import 'type_settings.dart';
 
 class ScheduleScreen extends StatefulWidget {
-  const ScheduleScreen({super.key, required this.controller, this.previewGroup});
+  const ScheduleScreen({super.key, required this.controller, this.previewGroup, this.previewTeacher});
   final AppController controller;
   final String? previewGroup;
+  final String? previewTeacher;
 
   @override
   State<ScheduleScreen> createState() => _ScheduleScreenState();
@@ -36,51 +43,22 @@ class ScheduleScreen extends StatefulWidget {
 class _ScheduleScreenState extends State<ScheduleScreen> {
   AppController get _c => widget.controller;
   late final ValueNotifier<DateTime> _selected = ValueNotifier(_c.clock.value.today);
-  late final ValueNotifier<int> _mode = ValueNotifier(widget.previewGroup == null ? _c.store.prefs.value.mode : 0);
+  late final ValueNotifier<int> _mode = ValueNotifier(_preview ? 0 : _c.store.prefs.value.mode);
   final ValueNotifier<ScheduleModel?> _previewModel = ValueNotifier(null);
-  Resource<GroupPackage>? _previewResource;
+  Resource<Object?>? _previewResource;
+  late DateTime _today = _c.clock.value.today;
 
-  final ValueNotifier<ScheduleModel?> _teacherModel = ValueNotifier(null);
-  Resource<List<SharedLesson>>? _teacherResource;
-  String _teacherName = '';
-  int _teacherSignature = 0;
+  bool get _teacherMode => widget.previewTeacher != null || (!_preview && _c.store.prefs.value.activeTeacher.isNotEmpty);
 
-  bool get _teacherMode => !_preview && _c.store.prefs.value.activeTeacher.isNotEmpty;
-
-  Listenable get _sourceListenable => Listenable.merge([_c.model, _previewModel, _teacherModel, _c.store.prefs]);
+  Listenable get _sourceListenable => Listenable.merge([_c.model, _previewModel, _c.teacherModel, _c.store.prefs]);
 
   ScheduleModel? _readSource() {
     if (_preview) return _previewModel.value;
-    if (_teacherMode) return _teacherModel.value;
+    if (_teacherMode) return _c.teacherModel.value;
     return _c.model.value;
   }
 
-  void _syncTeacher() {
-    final name = _preview ? '' : _c.store.prefs.value.activeTeacher;
-    if (name == _teacherName) return;
-    _teacherResource?.removeListener(_onTeacher);
-    _teacherName = name;
-    _teacherSignature = 0;
-    _teacherModel.value = null;
-    if (name.isEmpty) {
-      _teacherResource = null;
-      return;
-    }
-    _teacherResource = _c.hub.watch(teacherScheduleSpec(name))..addListener(_onTeacher);
-    _onTeacher();
-  }
-
-  void _onTeacher() {
-    final lessons = _teacherResource?.value.data;
-    if (lessons == null || _teacherName.isEmpty) return;
-    final base = _c.model.value?.pkg;
-    final signature = Object.hash(base?.semesterStart, base?.calendar?.holidays.length, Object.hashAll([for (final l in lessons) Object.hash(l.day, l.num, l.week, l.subgroup, l.subject, l.kind, Object.hashAll(l.rooms), Object.hashAll(l.groups))]));
-    if (signature == _teacherSignature && _teacherModel.value != null) return;
-    _teacherSignature = signature;
-    _teacherModel.value = ScheduleModel(pkg: teacherPackage(_teacherName, lessons, base), subgroup: 0, names: _c.names, nowInstant: _c.clock.now());
-  }
-
-  bool get _preview => widget.previewGroup != null;
+  bool get _preview => widget.previewGroup != null || widget.previewTeacher != null;
   final ValueNotifier<double> _headerHeight = ValueNotifier(190);
   final ValueNotifier<double> _headerShift = ValueNotifier(0);
   final GlobalKey _headerKey = GlobalKey();
@@ -93,23 +71,44 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     _selected.addListener(_resetShift);
     _mode.addListener(_onMode);
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    _c.clock.addListener(_onClock);
+    _feed = _c.store.prefs.value.dayFeed;
+    _c.store.prefs.addListener(_onPrefs);
     if (_preview) {
-      _previewResource = _c.hub.watch(packageSpec(widget.previewGroup!))..addListener(_onPreviewPackage);
+      final teacher = widget.previewTeacher;
+      final Resource<Object?> resource = teacher != null ? _c.hub.watch<List<SharedLesson>>(teacherScheduleSpec(teacher)) : _c.hub.watch<GroupPackage>(packageSpec(widget.previewGroup!));
+      _previewResource = resource..addListener(_onPreviewPackage);
       _onPreviewPackage();
     } else {
       _c.selectedDay.addListener(_onPendingDay);
       _onPendingDay();
-      _c.store.prefs.addListener(_syncTeacher);
-      _c.model.addListener(_onTeacher);
-      _syncTeacher();
     }
   }
 
   void _onPreviewPackage() {
-    final pkg = _previewResource?.value.data;
-    if (pkg != null && _previewModel.value?.pkg != pkg) {
-      _previewModel.value = ScheduleModel(pkg: pkg, subgroup: 0, names: _c.names, nowInstant: _c.clock.now());
-    }
+    final data = _previewResource?.value.data;
+    if (data == null || identical(data, _previewData)) return;
+    _previewData = data;
+    _previewModel.value = data is GroupPackage ? _c.modelOf(data) : _c.teacherModelOf(widget.previewTeacher!, data as List<SharedLesson>);
+  }
+
+  Object? _previewData;
+
+  bool _feed = false;
+
+  void _onPrefs() {
+    final feed = _c.store.prefs.value.dayFeed;
+    if (feed == _feed) return;
+    _feed = feed;
+    _headerShift.value = 0;
+    if (feed) _mode.value = 0;
+  }
+
+  void _onClock() {
+    final today = _c.clock.value.today;
+    if (sameDay(today, _today)) return;
+    if (sameDay(_selected.value, _today)) _selected.value = today;
+    _today = today;
   }
 
   void _onPendingDay() {
@@ -122,12 +121,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   @override
   void dispose() {
+    _c.clock.removeListener(_onClock);
+    _c.store.prefs.removeListener(_onPrefs);
     _previewResource?.removeListener(_onPreviewPackage);
     _c.selectedDay.removeListener(_onPendingDay);
-    _c.store.prefs.removeListener(_syncTeacher);
-    _c.model.removeListener(_onTeacher);
-    _teacherResource?.removeListener(_onTeacher);
-    _teacherModel.dispose();
     _previewModel.dispose();
     _selected.dispose();
     _mode.dispose();
@@ -152,7 +149,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   ScheduleEnv _envFor(ScheduleModel model) {
-    if (_envModel == model && _env != null) return _env!;
+    final hidden = _c.store.prefs.value.hiddenKinds.toSet();
+    final marking = _own && _c.store.prefs.value.markButtons;
+    if (_envModel == model && _env != null && setEquals(_env!.hiddenKinds, hidden) && _env!.marking == marking) return _env!;
     _envModel = model;
     return _env = ScheduleEnv(
       model: model,
@@ -162,15 +161,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       headerHeight: _headerHeight,
       headerShift: _headerShift,
       openLesson: (row) => _openLesson(row.date, row.item.key),
-      openCancelled: (row) => _openLesson(row.date, cancelledKey(row.lesson.num)),
+      openCancelled: (row) => _openLesson(row.date, cancelledKey(row.lesson)),
       openDay: _openDay,
       motion: context.motionEnabled,
+      hiddenKinds: hidden,
+      marking: marking,
+      lessonMenu: _own ? _openMenu : null,
     );
   }
 
   void _openLesson(DateTime date, String key) {
     if (_teacherMode) {
-      final lesson = _teacherModel.value?.findLesson(date, key)?.lesson;
+      final lesson = _readSource()?.findLesson(date, key)?.lesson;
       final group = lesson?.stream.firstOrNull?.code;
       if (lesson == null || group == null) return;
       context.open('lesson', {'date': ymd(date), 'group': group, 'sub': '${lesson.subgroup}', 'slot': '0', 'key': key});
@@ -179,6 +181,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final group = widget.previewGroup ?? _c.store.selection.value.group;
     final sub = _preview ? 0 : _c.store.selection.value.subgroup;
     context.open('lesson', {'date': ymd(date), 'group': group, 'sub': '$sub', 'slot': '0', 'key': key});
+  }
+
+  bool get _own => !_preview && !_teacherMode;
+
+  void _openMenu(CardRow row) {
+    final sel = _c.store.selection.value;
+    showLessonMenu(context, date: row.date, item: row.item, group: sel.group, subgroup: sel.subgroup);
   }
 
   void _openDay(DateTime day) {
@@ -219,7 +228,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         child: Derived<ScheduleModel?>(
           listenable: _sourceListenable,
           read: _readSource,
-          builder: (context, model) => model == null ? (_teacherMode ? const _TeacherLoading() : _NoGroup(onPick: _openPicker)) : _content(context, model),
+          builder: (context, model) => switch (model) {
+            null when _preview => _PreviewLoading(resource: _previewResource!),
+            null when _teacherMode => const _Loading(),
+            null => _NoGroup(onPick: _openPicker),
+            final m when widget.previewTeacher != null && m.pkg.lessons.isEmpty && m.pkg.planned.isEmpty => _PreviewMissing(title: fullTeacherName(widget.previewTeacher!, _c.names)),
+            final m => Derived<(String, bool)>(listenable: _c.store.prefs, read: () => (_c.store.prefs.value.hiddenKinds.join(','), _c.store.prefs.value.markButtons), builder: (context, _) => _content(context, m)),
+          },
         ),
       ),
     );
@@ -236,14 +251,22 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             listenable: _mode,
             read: () => _mode.value,
             builder: (context, mode) => switch (mode) {
-              0 => Derived<(bool, bool, String, bool)>(
+              0 => Derived<(bool, bool, String, bool, bool)>(
                   listenable: _c.store.prefs,
                   read: () {
                     final p = _c.store.prefs.value;
-                    return (p.hidePast, p.showCancelled, p.hiddenKinds.join(','), p.showGaps);
+                    return (p.hidePast, p.showCancelled, p.hiddenKinds.join(','), p.showGaps, p.dayFeed);
                   },
-                  builder: (context, flags) => DayPager(
-                    key: ValueKey(model),
+                  builder: (context, flags) => flags.$5
+                      ? DayFeed(
+                          key: ValueKey(env),
+                          env: env,
+                          showCancelled: flags.$2,
+                          hiddenKinds: flags.$3.isEmpty ? const {} : flags.$3.split(',').toSet(),
+                          showGaps: flags.$4,
+                        )
+                      : DayPager(
+                    key: ValueKey(env),
                     env: env,
                     hidePast: flags.$1,
                     showCancelled: flags.$2,
@@ -286,7 +309,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       children: [
         _titleRow(context, c),
         _infoRow(context, c, model),
-        if (_preview && widget.previewGroup != _c.store.selection.value.group) _previewNotice(context, c),
+        if (_preview && (widget.previewTeacher != null || widget.previewGroup != _c.store.selection.value.group)) _previewNotice(context, c),
         _controlsRow(context),
         Derived<bool>(
           listenable: _mode,
@@ -322,9 +345,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ),
             ),
           ),
-          if (_preview)
-            action('Закрыть', 'close', () => Navigator.of(context).maybePop())
-          else ...[
+          if (_preview) ...[
+            _starAction(c),
+            action('Поделиться', 'share', () => showShareSheet(context, model: _readSource()!, day: _selected.value)),
+            action('Закрыть', 'close', () => Navigator.of(context).maybePop()),
+          ] else ...[
             action('Поиск', 'search', () => context.open('search')),
             const NoticeBell(),
             action('Что показывать', 'filter', () => showScheduleFilter(context, _c)),
@@ -333,6 +358,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       ),
     );
   }
+
+  Widget _starAction(Pal c) => Derived<bool>(
+        listenable: _c.store.prefs,
+        read: () => widget.previewTeacher != null ? _c.store.prefs.value.savedTeachers.contains(widget.previewTeacher) : _c.store.prefs.value.savedGroups.contains(widget.previewGroup),
+        builder: (context, saved) => Tap(
+          label: saved ? 'Убрать из сохранённых' : 'Сохранить расписание',
+          onTap: () => widget.previewTeacher != null ? toggleSavedTeacher(_c, widget.previewTeacher!) : toggleSavedGroup(_c, widget.previewGroup!),
+          child: SizedBox(width: 44, height: 40, child: Center(child: AppIcon('star', size: 22, color: saved ? c.link : c.muted))),
+        ),
+      );
 
   Widget _infoRow(BuildContext context, Pal c, ScheduleModel model) {
     final style = T.caption.copyWith(height: 16 / 13, color: c.muted);
@@ -344,8 +379,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           final d = _selected.value;
           final week = weekTypeFor(d, model.pkg.semesterStart) == 'UPPER' ? 'верхняя' : 'нижняя';
           final sel = _c.store.selection.value;
-          final teacher = _teacherMode ? _c.store.prefs.value.activeTeacher : '';
-          final group = _preview ? widget.previewGroup! : teacher.isNotEmpty ? fullTeacherName(teacher, _c.names) : '${sel.group}${sel.subgroup > 0 ? ' · ${sel.subgroup} п/г' : ''}';
+          final teacher = widget.previewTeacher ?? (_teacherMode ? _c.store.prefs.value.activeTeacher : '');
+          final group = teacher.isNotEmpty ? teacher : widget.previewGroup != null ? widget.previewGroup! : '${sel.group}${sel.subgroup > 0 ? ' · ${sel.subgroup} п/г' : ''}';
           return ('${dayNames[isoDay(d)]} · $week неделя', '${dayShort[isoDay(d)]} · $week', group);
         },
         builder: (context, info) => LayoutBuilder(
@@ -387,7 +422,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   Widget _todayPop(Pal c) => Positioned(
         right: 16,
-        bottom: 16,
+        bottom: 16 + MediaQuery.paddingOf(context).bottom,
         child: Derived<bool>(
           listenable: Listenable.merge([_selected, _mode, _c.clock]),
           read: _awayFromToday,
@@ -444,14 +479,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         padding: const EdgeInsets.fromLTRB(16, 2, 16, 6),
         child: Container(
           padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(14)),
+          decoration: surfaceDecoration(c, 14),
           child: Row(
             children: [
-              Expanded(child: Text('Чужая группа · ваша ${_c.store.selection.value.group}'.cased, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.caption.copyWith(color: c.muted))),
+              Expanded(child: Text(widget.previewTeacher != null ? fullTeacherName(widget.previewTeacher!, _c.names) : 'Чужая группа · ваша ${_c.store.selection.value.group}'.cased, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.caption.copyWith(color: c.muted))),
               const SizedBox(width: 8),
               Tap(
-                label: 'Сделать ${widget.previewGroup} моей группой',
+                label: widget.previewTeacher != null ? 'Сделать это расписание моим' : 'Сделать ${widget.previewGroup} моей группой',
                 onTap: () async {
+                  final teacher = widget.previewTeacher;
+                  if (teacher != null) {
+                    _c.store.setPrefs((p) => p.copyWith(activeTeacher: teacher, lastTeacher: teacher));
+                    context.openTab(1);
+                    return;
+                  }
                   try {
                     await _c.chooseGroup(widget.previewGroup!, subgroup: 0);
                   } catch (_) {
@@ -459,7 +500,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   }
                   if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
                 },
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8), child: Text('Сделать моей'.cased, style: T.captionSemi.copyWith(color: c.link))),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8), child: Text(widget.previewTeacher != null ? 'Сделать моим' : 'Сделать моей'.cased, style: T.captionSemi.copyWith(color: c.link))),
               ),
             ],
           ),
@@ -490,11 +531,33 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 }
 
-class _TeacherLoading extends StatelessWidget {
-  const _TeacherLoading();
+class _Loading extends StatelessWidget {
+  const _Loading();
 
   @override
-  Widget build(BuildContext context) => Center(child: Text('Загружаем расписание преподавателя'.cased, style: T.body.copyWith(color: context.pal.muted)));
+  Widget build(BuildContext context) => Center(child: Text('Загружаем расписание'.cased, style: T.body.copyWith(color: context.pal.muted)));
+}
+
+class _PreviewMissing extends StatelessWidget {
+  const _PreviewMissing({this.title = ''});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        BackBar(title: title),
+        const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: NothingFound(icon: 'schedule', hint: '')),
+      ]);
+}
+
+class _PreviewLoading extends StatelessWidget {
+  const _PreviewLoading({required this.resource});
+  final Resource<Object?> resource;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: resource,
+        builder: (context, state, _) => state.error != null && !state.loading ? const _PreviewMissing() : const Column(children: [BackBar(title: ''), Expanded(child: _Loading())]),
+      );
 }
 
 class _NoGroup extends StatelessWidget {

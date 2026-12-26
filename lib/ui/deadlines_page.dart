@@ -12,7 +12,8 @@ import 'theme.dart';
 import 'type_settings.dart';
 
 class DeadlinesPage extends StatefulWidget {
-  const DeadlinesPage({super.key});
+  const DeadlinesPage({super.key, this.create = false});
+  final bool create;
 
   @override
   State<DeadlinesPage> createState() => _DeadlinesPageState();
@@ -20,6 +21,15 @@ class DeadlinesPage extends StatefulWidget {
 
 class _DeadlinesPageState extends State<DeadlinesPage> {
   final Set<String> _picked = {};
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.create) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showDeadlineSheet(context);
+    });
+  }
 
   void _pick(String id) => setState(() {
         if (!_picked.add(id)) _picked.remove(id);
@@ -105,7 +115,7 @@ class _DeadlinesPageState extends State<DeadlinesPage> {
                     Container(
                       width: double.infinity,
                       clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(18)),
+                      decoration: surfaceDecoration(c, 18),
                       child: Column(
                         children: [
                           for (var i = 0; i < groups[bucket]!.length; i++) ...[
@@ -153,7 +163,7 @@ class DeadlineRow extends StatelessWidget {
     final c = context.pal;
     final bucket = deadlineBucket(item, today, minute);
     final overdue = bucket == DeadlineBucket.overdue;
-    final meta = [deadlineWhen(item, today, minute), if (item.subject != null && item.subject!.isNotEmpty) item.subject!].join(' · ');
+    final meta = [deadlineWhen(item, today, minute), if (item.steps.isNotEmpty) '${item.stepsDone} из ${item.steps.length}', if (item.subject != null && item.subject!.isNotEmpty) item.subject!].join(' · ');
     final filled = selecting ? selected : item.done;
     final ring = selecting ? (selected ? c.link : c.muted) : (item.done ? c.link : (overdue ? c.danger : c.muted));
     return GestureDetector(

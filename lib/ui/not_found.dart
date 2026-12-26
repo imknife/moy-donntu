@@ -8,5 +8,5 @@ class NothingFound extends StatelessWidget {
   final String icon;
 
   @override
-  Widget build(BuildContext context) => EmptyBox(icon: icon, title: 'Ничего не найдено', text: hint);
+  Widget build(BuildContext context) => EmptyBox(icon: icon, title: 'Ничего не найдено', text: hint.isEmpty ? null : hint);
 }

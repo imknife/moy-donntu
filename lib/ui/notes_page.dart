@@ -165,14 +165,14 @@ class _NoteCard extends StatelessWidget {
         onTap: selecting ? onPick : () => showNoteSheet(context, id: note.id),
         child: Container(
           padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: selected ? c.tint : c.surface, borderRadius: BorderRadius.circular(16)),
+          decoration: surfaceDecoration(c, 16, selected ? c.tint : null),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 44,
                 height: 44,
-                decoration: BoxDecoration(color: selected ? c.link : (tag.isNotEmpty ? c.tint : c.soft), borderRadius: BorderRadius.circular(12)),
+                decoration: BoxDecoration(color: selected ? c.link : (tag.isNotEmpty ? c.tint : c.soft), borderRadius: rounded(12)),
                 alignment: Alignment.center,
                 child: selected
                     ? AppIcon('check', size: 20, color: c.onLink)

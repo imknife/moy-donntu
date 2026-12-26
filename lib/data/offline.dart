@@ -1,16 +1,22 @@
 import 'dart:convert';
-import 'dart:isolate';
+import 'dart:typed_data';
+
+import 'background.dart';
+import 'loader.dart';
 
 import '../domain/directory.dart';
 import '../domain/models.dart';
 
-Future<Object?> offlineAnswer(String path, List<String> packageTexts) {
+Future<Object?> offlineAnswer(String path, List<String> packageTexts, {Uint8List? session}) {
   if (packageTexts.isEmpty) return Future.value(null);
   final url = Uri.parse(path);
   final parts = url.pathSegments;
   final known = (parts.isNotEmpty && parts[0] == 'teachers') || (parts.isNotEmpty && parts[0] == 'rooms');
   if (!known) return Future.value(null);
-  return Isolate.run(() => answerFrom(path, [for (final t in packageTexts) GroupPackage.fromJson(jsonDecode(t) as Map<String, dynamic>)]));
+  return runInBackground(() {
+    final book = sessionBookFrom(session);
+    return answerFrom(path, [for (final t in packageTexts) book.apply(GroupPackage.fromJson(jsonDecode(t) as Map<String, dynamic>))]);
+  });
 }
 
 Object? answerFrom(String path, List<GroupPackage> packages) {

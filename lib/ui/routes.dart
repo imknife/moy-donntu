@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../data/app_controller.dart';
+import '../data/session_items.dart';
 import '../domain/brand.dart';
 import '../domain/time_utils.dart';
+import 'appearance_page.dart';
 import 'common.dart';
 import 'deadlines_page.dart';
 import 'load_analysis.dart';
@@ -19,23 +21,43 @@ import 'scope.dart';
 import 'notices_page.dart';
 import 'settings_pages.dart';
 import 'study_pages.dart';
+import 'attendance_page.dart';
+import 'badges_page.dart';
+import 'compare_page.dart';
+import 'own_lessons_page.dart';
+import 'reminders_page.dart';
+import 'results_page.dart';
+import 'session_page.dart';
+import 'share_sheet.dart';
 import 'page_types.dart';
 import 'stage3_pages.dart';
+import 'subjects_page.dart';
+import 'theme_page.dart';
+import 'tickets_page.dart';
 
 String _p(Map<String, String> params, String key) => params[key] ?? '';
+
+const launchPages = {'next-exam', 'session', 'deadlines', 'deadlines?new=1', 'rooms', 'attendance'};
+
+Widget _nextExam(BuildContext context) {
+  final now = context.app.clock.value;
+  final model = context.app.model.value;
+  final exam = model == null ? null : upcomingSession(model, now.today, now.minute).where((x) => x.lesson.lesson.kind != 'consultation').firstOrNull;
+  return exam == null ? const SessionPage() : ExamPage(subject: exam.lesson.lesson.subject);
+}
 
 final Map<String, PageBuilder> pageBuilders = {
   'group': (c, p) => ScheduleScreen(controller: c.app, previewGroup: _p(p, 'group')),
   'groups': (c, p) => const GroupsPage(),
   'changes': (c, p) => const ChangesPage(),
   'teachers': (c, p) => const TeachersPage(),
-  'teacher': (c, p) => TeacherPage(name: _p(p, 'name')),
+  'teacher': (c, p) => ScheduleScreen(controller: c.app, previewTeacher: _p(p, 'name')),
   'rooms': (c, p) => RoomsPage(building: p['building']),
   'room': (c, p) => RoomPage(room: _p(p, 'room'), date: p['date'], group: p['group']),
   'search': (c, p) => const SearchPage(),
   'lesson': (c, p) => LessonPage(date: parseYmd(_p(p, 'date')) ?? c.app.clock.value.today, lessonKey: _p(p, 'key'), group: _p(p, 'group'), subgroup: int.tryParse(_p(p, 'sub')) ?? 0),
   'notes': (c, p) => const NotesPage(),
-  'deadlines': (c, p) => const DeadlinesPage(),
+  'deadlines': (c, p) => DeadlinesPage(create: p['new'] == '1'),
   'load': (c, p) => const LoadPage(),
   'note': (c, p) => NoteEditorPage(id: p['id']),
   'lesson-note': (c, p) => _lessonNote(c, p),
@@ -45,6 +67,9 @@ final Map<String, PageBuilder> pageBuilders = {
   'about': (c, p) => const AboutPage(),
   'settings': (c, p) => const SettingsPage(),
   'appearance': (c, p) => const AppearancePage(),
+  'appearance-more': (c, p) => const AppearanceMorePage(),
+  'appearance-theme': (c, p) => const ThemePage(),
+  'lesson-colors': (c, p) => const LessonColorsPage(),
   'notification-settings': (c, p) => const NotificationSettingsPage(),
   'widgets': (c, p) => const NotificationSettingsPage(),
   'notifications': (c, p) => const NotificationsPage(),
@@ -56,6 +81,18 @@ final Map<String, PageBuilder> pageBuilders = {
   'bells': (c, p) => const BellsPage(),
   'academic': (c, p) => const AcademicPage(),
   'session': (c, p) => const SessionPage(),
+  'exam': (c, p) => ExamPage(subject: _p(p, 'subject')),
+  'next-exam': (c, p) => _nextExam(c),
+  'cards': (c, p) => CardsPage(subject: _p(p, 'subject')),
+  'ticket': (c, p) => TicketPage(subject: _p(p, 'subject')),
+  'results': (c, p) => const ResultsPage(),
+  'subjects': (c, p) => const SubjectsPage(),
+  'subject': (c, p) => SubjectPage(name: _p(p, 'name')),
+  'compare': (c, p) => ComparePage(left: p['left'], right: p['right']),
+  'own-lessons': (c, p) => const OwnLessonsPage(),
+  'attendance': (c, p) => const AttendancePage(),
+  'badges': (c, p) => const BadgesPage(),
+  'reminders': (c, p) => const RemindersPage(),
   ...stage3Pages,
 };
 

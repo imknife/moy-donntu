@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support.dart';
 
 class RecordingBridge implements NativeBridge {
+  RecordingBridge({this.page = ''});
+  String page;
   final List<String> sent = [];
+  final Map<int, (int, String, String)> notes = {};
 
   @override
   bool get available => true;
@@ -33,14 +36,30 @@ class RecordingBridge implements NativeBridge {
   Future<bool> openCalendarFile(String path) async => true;
 
   @override
-  Future<bool> scheduleManual(int id, int at, String title, String body) async => true;
+  Future<bool> scheduleManual(int id, int at, String title, String body) async {
+    notes[id] = (at, title, body);
+    return true;
+  }
 
   @override
-  Future<void> cancelManual(int id) async {}
+  Future<void> cancelManual(int id) async => notes.remove(id);
+
+  @override
+  Future<int> buildNumber() async => 0;
+
+  @override
+  Future<String> takePage() async {
+    final next = page;
+    page = '';
+    return next;
+  }
+
+  @override
+  Future<String> installUpdate(String path, String sha256) async => 'error';
 }
 
 void main() {
-  test('снимок для виджета: семь дней, московские минуты, флаги из настроек', () async {
+  test('снимок для виджета: три недели, московские минуты, флаги из настроек', () async {
     final c = await makeController(
       group: 'ПИ-25а',
       subgroup: 1,
@@ -53,8 +72,8 @@ void main() {
     expect(snapshot['persistent'], isFalse);
     expect(snapshot['remind'], 10);
     final days = snapshot['days'] as List;
-    expect(days, hasLength(7));
-    expect((days.last as Map)['date'], '2026-11-04');
+    expect(days, hasLength(widgetDays));
+    expect((days.last as Map)['date'], '2026-11-18');
     expect((days.first as Map)['date'], '2026-10-29');
     final lessons = (days.first as Map)['lessons'] as List;
     expect(lessons, isNotEmpty);

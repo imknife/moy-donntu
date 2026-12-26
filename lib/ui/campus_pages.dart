@@ -85,7 +85,7 @@ class _CampusSchemeMapState extends State<CampusSchemeMap> {
         child: Container(
           width: width,
           height: height,
-          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+          decoration: surfaceDecoration(c, 16),
           child: Stack(children: [
             Semantics(
               label: 'Схема кампуса, не GPS-карта. Корпуса перечислены списком ниже.',
@@ -138,7 +138,7 @@ class _MapButton extends StatelessWidget {
       child: Container(
         width: 36,
         height: 36,
-        decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(12)),
+        decoration: surfaceDecoration(c, 12),
         alignment: Alignment.center,
         child: AppIcon(icon, size: 18, color: c.text),
       ),
@@ -471,7 +471,7 @@ class _EndPill extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(color: c.soft, borderRadius: BorderRadius.circular(14), border: Border.all(color: active ? c.link : Colors.transparent, width: 1.5)),
+          decoration: BoxDecoration(color: c.soft, borderRadius: rounded(14), border: Border.all(color: active ? c.link : Colors.transparent, width: 1.5)),
           child: Row(children: [
             Container(width: 24, height: 24, decoration: BoxDecoration(color: c.link, shape: BoxShape.circle), alignment: Alignment.center, child: Text(mark, style: T.captionSemi.copyWith(color: c.onLink, fontSize: 12))),
             const SizedBox(width: 8),
@@ -531,7 +531,7 @@ class _Dock extends StatelessWidget {
     final c = context.pal;
     return Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.5),
-      decoration: BoxDecoration(color: c.surface, borderRadius: const BorderRadius.vertical(top: Radius.circular(28))),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

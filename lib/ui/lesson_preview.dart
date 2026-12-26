@@ -22,7 +22,7 @@ Future<void> showLessonPreview(BuildContext context, {required DateTime date, re
       Widget cell(String label, String value) => Expanded(
             child: Container(
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+              decoration: surfaceDecoration(c, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -48,7 +48,7 @@ Future<void> showLessonPreview(BuildContext context, {required DateTime date, re
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+              decoration: surfaceDecoration(c, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

@@ -16,7 +16,9 @@ import 'lesson_preview.dart';
 import 'sheet.dart';
 import 'lesson_card.dart';
 import 'not_found.dart';
+import 'saved_schedules.dart';
 import 'scope.dart';
+import 'search_everywhere.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'type_settings.dart';
@@ -32,8 +34,8 @@ class SearchPage extends StatefulWidget {
 
 class _SearchPageState extends State<SearchPage> {
   final TextEditingController _query = TextEditingController();
-  String _kind = 'Преподаватели';
-  static const _kinds = ['Преподаватели', 'Аудитории', 'Группы'];
+  String _kind = 'Всё';
+  static const _kinds = ['Всё', 'Преподаватели', 'Аудитории', 'Группы'];
 
   @override
   void dispose() {
@@ -52,11 +54,10 @@ class _SearchPageState extends State<SearchPage> {
     final c = context.pal;
     final today = app.clock.value.today;
     final date = ymd(today);
-    final minute = snapToBell(app.clock.value.minute, isoDay(today));
     return PageScaffold(
       title: 'Поиск',
       children: [
-        SearchBox(controller: _query, hint: 'Преподаватель, аудитория, группа', autofocus: true),
+        SearchBox(controller: _query, hint: 'Предмет, человек, аудитория, сервис', autofocus: true),
         const VGap(8),
         ChipRow(options: _kinds, value: _kind, onChanged: (v) => setState(() => _kind = v)),
         const VGap(8),
@@ -70,12 +71,18 @@ class _SearchPageState extends State<SearchPage> {
                 ]);
             if (q.isEmpty && _kind == 'Аудитории') {
               return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SectionHead(title: 'Свободно сейчас', link: 'Выбрать время →', onTap: () => context.open('rooms')),
-                ResourceView<FreeRooms>(resource: app.hub.watch(freeRoomsSpec(date, minute)), builder: (context, data) => FreeRoomGrid(rooms: data.free, date: date)),
+                SectionHead(title: 'Аудитории', link: 'Свободные →', onTap: () => context.open('rooms')),
+                ResourceView<FreeRooms>(resource: app.hub.watch(roomsSpec()), builder: (context, data) => FreeRoomGrid(rooms: data.free, date: date)),
                 const SectionLabel('Недавнее'),
                 if (recents.isEmpty) Text('Здесь появятся аудитории, преподаватели и группы, которые вы открывали.'.cased, style: T.caption.copyWith(color: c.muted)) else recentRows(),
                 const VGap(8),
                 PrimaryButton(label: 'Сохранённые преподаватели', secondary: true, onTap: () => context.open('teachers')),
+              ]);
+            }
+            if (_kind == 'Всё') {
+              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (q.isEmpty && recents.isNotEmpty) ...[const SectionLabel('Недавнее'), recentRows()],
+                if (q.isEmpty) ...[const SectionLabel('Предметы'), _subjectRows(context, _subjects(context))] else EverywhereHits(query: q, onOpen: _go),
               ]);
             }
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -90,6 +97,12 @@ class _SearchPageState extends State<SearchPage> {
     );
   }
 
+  List<String> _subjects(BuildContext context) => modelSubjects(context.app.model.value);
+
+  Widget _subjectRows(BuildContext context, List<String> list) => list.isEmpty
+      ? const EmptyBox(icon: 'search', title: 'Начните вводить')
+      : RowsCard(children: [for (final s in list) MenuRow(icon: 'lecture', title: s, onTap: () => context.open('subject', {'name': s}))]);
+
   Widget _groupHits(BuildContext context, String q) {
     final groups = [for (final g in context.app.groups.value) if (g.code.toLowerCase().contains(q)) g];
     if (groups.isEmpty) return const NothingFound(hint: 'Группы с таким названием нет. Введите код группы, например ПИ-25а.');
@@ -103,15 +116,16 @@ class _SearchPageState extends State<SearchPage> {
       builder: (context, all) {
         final hits = [for (final t in all) if (_matches('${t.name} ${fullTeacherName(t.name, app.names)}', q)) t];
         if (hits.isEmpty) return const NothingFound(hint: 'Преподавателя с такой фамилией нет в опубликованных расписаниях. Попробуйте ввести только фамилию.');
-        return RowsCard(children: [
-          for (final t in hits.take(80))
-            MenuRow(
-              icon: 'teacher',
-              title: fullTeacherName(t.name, app.names),
-              detail: [rankLabel(t.rank), '${pluralLessons(t.lessons)} в неделю'].where((e) => e.isNotEmpty).join(' · '),
-              onTap: () => _go(RecentSearch(t.name, 'teacher', {'name': t.name})),
-            ),
-        ]);
+        return LimitedRows(
+          key: ValueKey('teachers-$q'),
+          count: hits.length,
+          row: (i) => MenuRow(
+            icon: 'teacher',
+            title: fullTeacherName(hits[i].name, app.names),
+            detail: rankLabel(hits[i].rank).isEmpty ? null : rankLabel(hits[i].rank),
+            onTap: () => _go(RecentSearch(hits[i].name, 'teacher', {'name': hits[i].name})),
+          ),
+        );
       },
     );
   }
@@ -122,24 +136,28 @@ class _SearchPageState extends State<SearchPage> {
       builder: (context, data) {
         final hits = [for (final r in data.free) if (_matches(r.label, q)) r];
         if (hits.isEmpty) return const NothingFound(hint: 'Такой аудитории нет в расписаниях. Введите номер в формате 4.418.');
-        return RowsCard(children: [
-          for (final r in hits.take(80))
-            MenuRow(
-              icon: 'room',
-              title: 'Аудитория ${r.label}',
-              detail: 'Корпус ${r.building}${r.floor != null && r.floor != 0 ? ' · ${r.floor} этаж' : ''}',
-              onTap: () => _go(RecentSearch('Аудитория ${r.label}', 'room', {'room': r.label, 'date': date})),
-            ),
-        ]);
+        return LimitedRows(
+          key: ValueKey('rooms-$q'),
+          count: hits.length,
+          row: (i) => MenuRow(
+            icon: 'room',
+            title: 'Аудитория ${hits[i].label}',
+            detail: 'Корпус ${hits[i].building}${hits[i].floor != null && hits[i].floor != 0 ? ' · ${hits[i].floor} этаж' : ''}',
+            onTap: () => _go(RecentSearch('Аудитория ${hits[i].label}', 'room', {'room': hits[i].label, 'date': date})),
+          ),
+        );
       },
     );
   }
 }
 
 class FreeRoomGrid extends StatelessWidget {
-  const FreeRoomGrid({super.key, required this.rooms, required this.date});
+  const FreeRoomGrid({super.key, required this.rooms, required this.date, this.busyLabels = const {}, this.busyNote = true, this.emptyHint = 'На выбранное время свободных аудиторий нет. Выберите другую пару, день или корпус.'});
   final List<FreeRoom> rooms;
   final String date;
+  final Set<String> busyLabels;
+  final bool busyNote;
+  final String emptyHint;
 
   @override
   Widget build(BuildContext context) {
@@ -148,7 +166,7 @@ class FreeRoomGrid extends StatelessWidget {
     for (final r in rooms) {
       if (!buildings.contains(r.building)) buildings.add(r.building);
     }
-    if (rooms.isEmpty) return const NothingFound(icon: 'room', hint: 'На выбранное время свободных аудиторий нет. Выберите другую пару, день или корпус.');
+    if (rooms.isEmpty) return NothingFound(icon: 'room', hint: emptyHint);
     return SurfaceCard(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
       child: Column(
@@ -166,10 +184,13 @@ class FreeRoomGrid extends StatelessWidget {
                       constraints: const BoxConstraints(minHeight: 40, minWidth: 58),
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                      decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(10)),
+                      decoration: BoxDecoration(color: busyLabels.contains(r.label) ? c.soft : c.background, borderRadius: BorderRadius.circular(10)),
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Text(r.label, style: T.subject.copyWith(color: c.text, fontSize: 15, height: 18 / 15)),
-                        if (r.freeUntil != null) Text('до ${minutesToTime(r.freeUntil!)}'.cased, style: T.micro.copyWith(color: c.muted, fontSize: 10, height: 12 / 10)),
+                        Text(r.label, style: T.subject.copyWith(color: busyLabels.contains(r.label) && busyNote ? c.muted : c.text, fontSize: 15, height: 18 / 15)),
+                        if (busyLabels.contains(r.label))
+                          ...[if (busyNote) Text('занята'.cased, style: T.micro.copyWith(color: c.muted, fontSize: 10, height: 12 / 10))]
+                        else if (r.freeUntil != null)
+                          Text('до ${minutesToTime(r.freeUntil!)}'.cased, style: T.micro.copyWith(color: c.muted, fontSize: 10, height: 12 / 10)),
                       ]),
                     ),
                   ),
@@ -224,17 +245,15 @@ class _TeachersPageState extends State<TeachersPage> {
               builder: (context, all) {
                 final rows = [for (final t in all) if (_matches('${t.name} ${fullTeacherName(t.name, app.names)}', q)) t];
                 if (rows.isEmpty) return const NothingFound(hint: 'Преподавателя с такой фамилией нет в опубликованных расписаниях. Попробуйте ввести только фамилию.');
-                return SurfaceCard(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(children: [
-                    for (final t in rows.take(120))
-                      MenuRow(
-                        icon: 'teacher',
-                        title: fullTeacherName(t.name, app.names),
-                        detail: [rankLabel(t.rank), '${t.lessons} ${plural(t.lessons, 'занятие', 'занятия', 'занятий')}'].where((e) => e.isNotEmpty).join(' · '),
-                        onTap: () => context.open('teacher', {'name': t.name}),
-                      ),
-                  ]),
+                return LimitedRows(
+                  key: ValueKey(q),
+                  count: rows.length,
+                  row: (i) => MenuRow(
+                    icon: 'teacher',
+                    title: fullTeacherName(rows[i].name, app.names),
+                    detail: [rankLabel(rows[i].rank), '${rows[i].lessons} ${plural(rows[i].lessons, 'занятие', 'занятия', 'занятий')}'].where((e) => e.isNotEmpty).join(' · '),
+                    onTap: () => context.open('teacher', {'name': rows[i].name}),
+                  ),
                 );
               },
             );
@@ -242,117 +261,6 @@ class _TeachersPageState extends State<TeachersPage> {
         ),
       ],
     );
-  }
-}
-
-class TeacherPage extends StatefulWidget {
-  const TeacherPage({super.key, required this.name});
-  final String name;
-
-  @override
-  State<TeacherPage> createState() => _TeacherPageState();
-}
-
-class _TeacherPageState extends State<TeacherPage> {
-  int _mode = 0;
-  late int _day = isoDay(context.app.clock.value.today);
-  String? _parity;
-
-  @override
-  Widget build(BuildContext context) {
-    final app = context.app;
-    final c = context.pal;
-    final parity = _parity ?? weekTypeFor(app.clock.value.today, app.model.value?.pkg.semesterStart);
-    return ValueListenableBuilder<Prefs>(
-      valueListenable: app.store.prefs,
-      builder: (context, prefs, _) {
-        final saved = prefs.savedTeachers.contains(widget.name);
-        return PageScaffold(
-          title: fullTeacherName(widget.name, app.names),
-          children: [
-            Row(children: [
-              Expanded(child: SegmentedPill(options: const ['День', 'Неделя'], value: _mode, onChanged: (i) => setState(() => _mode = i), height: 34)),
-              const SizedBox(width: 8),
-              PillButton(label: parity == 'UPPER' ? 'Верхняя' : 'Нижняя', onTap: () => setState(() => _parity = parity == 'UPPER' ? 'LOWER' : 'UPPER')),
-              const SizedBox(width: 4),
-              Tap(
-                label: saved ? 'Убрать из сохранённых' : 'Сохранить преподавателя',
-                onTap: () => app.store.setPrefs((p) => p.copyWith(savedTeachers: saved ? [for (final n in p.savedTeachers) if (n != widget.name) n] : [...p.savedTeachers, widget.name])),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: saved ? c.tint : c.soft, borderRadius: BorderRadius.circular(14)),
-                  alignment: Alignment.center,
-                  child: AppIcon('star', size: 20, color: saved ? c.link : c.text),
-                ),
-              ),
-            ]),
-            if (_mode == 0) ...[
-              const VGap(8),
-              SegmentedPill(options: dayShort.sublist(1), value: _day - 1, onChanged: (i) => setState(() => _day = i + 1), height: 34),
-            ],
-            const VGap(8),
-            DaySwipe(
-              onStep: (step) => setState(() {
-                if (_mode == 1) {
-                  _parity = parity == 'UPPER' ? 'LOWER' : 'UPPER';
-                  return;
-                }
-                final next = _day + step;
-                if (next < 1 || next > 7) _parity = parity == 'UPPER' ? 'LOWER' : 'UPPER';
-                _day = (next - 1) % 7 + 1;
-              }),
-              child: ResourceView<List<SharedLesson>>(
-                resource: app.hub.watch(teacherScheduleSpec(widget.name)),
-                builder: (context, lessons) {
-                  final shown = [for (final l in lessons) if ((_mode == 1 || l.day == _day) && (l.week == 'BOTH' || l.week == parity)) l];
-                  if (lessons.isEmpty) return const NothingFound(icon: 'teacher', hint: 'У этого преподавателя нет опубликованных занятий. Загляните позже или вернитесь к поиску.');
-                  if (shown.isEmpty) {
-                    return NothingFound(icon: 'sun', hint: _mode == 1 ? 'На выбранной неделе пар нет. Переключите неделю кнопкой «Верхняя» или «Нижняя».' : 'В этот день пар нет. Выберите другой день или переключите неделю.');
-                  }
-                  return SharedLessonList(lessons: shown);
-                },
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class SharedLessonList extends StatelessWidget {
-  const SharedLessonList({super.key, required this.lessons});
-  final List<SharedLesson> lessons;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.pal;
-    if (lessons.isEmpty) return Text('В этот день занятий нет'.cased, style: T.body.copyWith(color: c.muted));
-    return Column(children: [
-      for (final l in lessons)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: SurfaceCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${dayShort[l.day]} · ${l.num}-я пара · ${_startOf(l)}'.cased, style: T.caption.copyWith(color: c.muted)),
-              const SizedBox(height: 4),
-              Text(l.subject, style: T.heading.copyWith(color: c.text)),
-              const SizedBox(height: 4),
-              Row(children: [KindChip(kind: l.kind), const SizedBox(width: 8), Expanded(child: Text(l.rooms.isEmpty ? 'Аудитория уточняется' : l.rooms.join(', '), style: T.caption.copyWith(color: c.muted)))]),
-              if (l.groups.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(l.groups.join(' · '), style: T.caption.copyWith(color: c.muted))),
-              if (l.teachers.isNotEmpty) Text(l.teachers.join(', '), style: T.caption.copyWith(color: c.muted)),
-            ]),
-          ),
-        ),
-    ]);
-  }
-
-  String _startOf(SharedLesson l) {
-    for (final b in bellsForDay(defaultBells, l.day)) {
-      if (b.num == l.num) return shortTime(b.start);
-    }
-    return '';
   }
 }
 
@@ -366,6 +274,7 @@ class RoomsPage extends StatefulWidget {
 
 class _RoomsPageState extends State<RoomsPage> {
   int _mode = 0;
+  int _show = 0;
   int _dayIndex = 0;
   int? _pair;
   late String _building = campusBuildings.any((b) => b.rooms && b.id == widget.building) ? 'Корпус ${widget.building}' : 'Все корпуса';
@@ -401,6 +310,8 @@ class _RoomsPageState extends State<RoomsPage> {
       title: 'Свободные аудитории',
       children: [
         SegmentedPill(options: const ['Сейчас', 'На время'], value: _mode, onChanged: (i) => setState(() => _mode = i), height: 34),
+        const VGap(8),
+        SegmentedPill(options: const ['Свободные', 'Занятые', 'Все'], value: _show, onChanged: (i) => setState(() => _show = i), height: 34),
         const VGap(10),
         Wrap(spacing: 8, runSpacing: 8, children: [
           SelectorPill(
@@ -436,8 +347,32 @@ class _RoomsPageState extends State<RoomsPage> {
             ),
           ],
         ]),
-        SectionLabel(_mode == 0 ? 'Свободно сейчас' : 'Свободно ${dayLabels[_dayIndex].toLowerCase()}, ${chosen.num} пара (${shortTime(chosen.start)})'),
-        ResourceView<FreeRooms>(keepPrevious: true, resource: app.hub.watch(spec), builder: (context, data) => FreeRoomGrid(rooms: data.free, date: actualDate)),
+        SectionLabel(_show == 2
+            ? (_mode == 0 ? 'Все аудитории, свободные и занятые сейчас' : 'Все аудитории, ${dayLabels[_dayIndex].toLowerCase()}, ${chosen.num} пара (${shortTime(chosen.start)})')
+            : '${_show == 0 ? 'Свободно' : 'Занято'} ${_mode == 0 ? 'сейчас' : '${dayLabels[_dayIndex].toLowerCase()}, ${chosen.num} пара (${shortTime(chosen.start)})'}'),
+        ResourceView<FreeRooms>(
+          keepPrevious: true,
+          resource: app.hub.watch(spec),
+          builder: (context, data) {
+            if (_show == 0) return FreeRoomGrid(rooms: data.free, date: actualDate);
+            return ResourceView<FreeRooms>(
+              keepPrevious: true,
+              resource: app.hub.watch(roomsSpec()),
+              builder: (context, all) {
+                final freeLabels = {for (final r in data.free) r.label};
+                final scoped = [for (final r in all.free) if (buildingId == null || '${r.building}' == buildingId) r];
+                final busy = {for (final r in scoped) if (!freeLabels.contains(r.label)) r.label};
+                return FreeRoomGrid(
+                  rooms: _show == 1 ? [for (final r in scoped) if (busy.contains(r.label)) r] : scoped,
+                  date: actualDate,
+                  busyLabels: busy,
+                  busyNote: _show != 1,
+                  emptyHint: 'В это время все аудитории свободны или данных по корпусу нет.',
+                );
+              },
+            );
+          },
+        ),
       ],
     );
   }
@@ -506,15 +441,28 @@ class _RoomPageState extends State<RoomPage> {
     final app = context.app;
     final c = context.pal;
     final preferred = widget.group ?? app.store.selection.value.group;
-    return PageScaffold(
-      title: 'Аудитория ${widget.room}',
-      children: [
-        Derived<({DateTime today, int minute})>(
-          listenable: app.clock,
-          read: () => app.clock.value,
-          builder: (context, now) => _body(context, now.today, now.minute, c, preferred),
-        ),
-      ],
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () {
+        if (_picked != null) setState(() => _picked = null);
+      },
+      child: PageScaffold(
+        title: 'Аудитория ${widget.room}',
+        actions: [
+          Derived<bool>(
+            listenable: app.store.prefs,
+            read: () => app.store.prefs.value.savedRooms.contains(widget.room),
+            builder: (context, saved) => Padding(padding: const EdgeInsets.only(right: 6), child: StarButton(saved: saved, onTap: () => toggleSavedRoom(app, widget.room))),
+          ),
+        ],
+        children: [
+          Derived<({DateTime today, int minute})>(
+            listenable: app.clock,
+            read: () => app.clock.value,
+            builder: (context, now) => _body(context, now.today, now.minute, c, preferred),
+          ),
+        ],
+      ),
     );
   }
 

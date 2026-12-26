@@ -1,10 +1,11 @@
 import 'dart:convert';
-import 'dart:isolate';
+import 'background.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../domain/models.dart';
+import '../domain/planned.dart';
 
 class GroupInfo {
   const GroupInfo(this.code, this.course, this.faculty);
@@ -20,25 +21,28 @@ class LoadedGroup {
 }
 
 class SeedBytes {
-  const SeedBytes(this.seed, this.teachers);
+  const SeedBytes(this.seed, this.teachers, {this.session});
   final Uint8List seed;
   final Uint8List teachers;
+  final Uint8List? session;
+
+  SessionBook get sessionBook => sessionBookFrom(session);
 }
 
+SessionBook sessionBookFrom(Uint8List? bytes) => bytes == null ? SessionBook.empty : SessionBook.fromJson(jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>);
+
+Uint8List _view(ByteData data) => data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+
 Future<SeedBytes> readSeedBytes() async {
-  final seed = await rootBundle.load('assets/seed/seed.json');
-  final teachers = await rootBundle.load('assets/seed/teachers.json');
-  return SeedBytes(
-    seed.buffer.asUint8List(seed.offsetInBytes, seed.lengthInBytes),
-    teachers.buffer.asUint8List(teachers.offsetInBytes, teachers.lengthInBytes),
-  );
+  final files = await Future.wait([for (final name in const ['seed', 'teachers', 'session']) rootBundle.load('assets/seed/$name.json')]);
+  return SeedBytes(_view(files[0]), _view(files[1]), session: _view(files[2]));
 }
 
 typedef Startup = ({List<GroupInfo> groups, LoadedGroup? loaded});
 
-Future<Startup> parseStartup(SeedBytes bytes, String? code) => Isolate.run(() => parseStartupSync(bytes, code));
+Future<Startup> parseStartup(SeedBytes bytes, String? code) => runInBackground(() => parseStartupSync(bytes, code));
 
-Future<LoadedGroup> parseGroup(SeedBytes bytes, String code) => Isolate.run(() => parseGroupSync(bytes, code));
+Future<LoadedGroup> parseGroup(SeedBytes bytes, String code) => runInBackground(() => parseGroupSync(bytes, code));
 
 Map<String, dynamic> _entries(SeedBytes bytes) => (jsonDecode(utf8.decode(bytes.seed)) as Map<String, dynamic>)['entries'] as Map<String, dynamic>;
 

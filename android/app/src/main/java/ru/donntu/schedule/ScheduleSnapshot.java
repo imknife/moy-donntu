@@ -11,6 +11,7 @@ import java.util.List;
 public final class ScheduleSnapshot {
     public static final ZoneId MOSCOW = ZoneId.of("Europe/Moscow");
     private static final String[] DAYS = {"Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"};
+    private static final String[] MONTHS = {"янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"};
     public final String group;
     public final boolean live;
     public final boolean persistent;
@@ -59,6 +60,7 @@ public final class ScheduleSnapshot {
         LocalDate date = dateOf(start);
         if (date.equals(today)) return "Сегодня";
         if (date.equals(today.plusDays(1))) return "Завтра";
+        if (date.isAfter(today.plusDays(6))) return date.getDayOfMonth() + " " + MONTHS[date.getMonthValue() - 1];
         return DAYS[date.getDayOfWeek().getValue() - 1];
     }
 

@@ -7,4 +7,14 @@
     <color name="widget_muted">#FF4F5E70</color>
     <color name="widget_primary">#FF006DB0</color>
     <string name="widget_description">Текущая пара и расписание дня: время, вид занятия, аудитория и преподаватель</string>
+    <string name="widget_schedule_name">Расписание</string>
+    <string name="widget_exam_name">До экзамена</string>
+    <string name="widget_exam_description">Сколько дней до ближайшего экзамена, время, аудитория и готовность по билетам</string>
+    <string name="widget_deadlines">Дедлайны</string>
+    <string name="widget_deadlines_empty">Дедлайнов нет</string>
+    <string name="widget_deadline_add">Новый дедлайн</string>
+    <string name="widget_deadline_description">Ближайшие сроки сдачи и кнопка нового дедлайна</string>
+    <string name="shortcut_tickets">Билеты</string>
+    <string name="shortcut_deadline">Новый дедлайн</string>
+    <string name="shortcut_rooms">Аудитории</string>
 </resources>

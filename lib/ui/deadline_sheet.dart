@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../data/app_controller.dart';
 import '../domain/deadline.dart';
+import '../domain/schedule.dart';
 import '../domain/time_utils.dart';
 import 'common.dart';
 import 'derived.dart';
+import 'icons.dart';
 import 'lesson_picker.dart';
 import 'scope.dart';
+import 'session_page.dart' show CheckMark, SheetField;
 import 'sheet.dart';
 import 'theme.dart';
 import 'type_settings.dart';
@@ -85,6 +88,8 @@ class _DeadlineSheetBodyState extends State<DeadlineSheetBody> {
   late String _due = _existing?.due ?? widget.due ?? ymd(addDays(widget.controller.clock.value.today, 1));
   late String? _time = _existing?.time;
   late int? _remind = _existing?.remindMinutes;
+  late List<DeadlineStep> _steps = _existing?.steps ?? const [];
+  final TextEditingController _step = TextEditingController();
   late String? _lessonKey = _existing?.lessonKey ?? widget.lessonKey;
   late String? _lessonDate = _existing?.lessonDate ?? widget.lessonDate;
   late String? _subject = _existing?.subject ?? widget.subject;
@@ -97,15 +102,18 @@ class _DeadlineSheetBodyState extends State<DeadlineSheetBody> {
   void dispose() {
     _title.dispose();
     _details.dispose();
+    _step.dispose();
     super.dispose();
   }
 
   Future<void> _pickDate() async {
     final current = parseYmd(_due) ?? _today;
+    final earliest = addDays(_today, -30);
+    final first = current.isBefore(earliest) ? current : earliest;
     final picked = await showDatePicker(
       context: context,
       initialDate: DateTime(current.year, current.month, current.day),
-      firstDate: DateTime(_today.year, _today.month, _today.day).subtract(const Duration(days: 30)),
+      firstDate: DateTime(first.year, first.month, first.day),
       lastDate: DateTime(_today.year + 2, 12, 31),
       helpText: 'Срок сдачи',
     );
@@ -123,6 +131,25 @@ class _DeadlineSheetBodyState extends State<DeadlineSheetBody> {
     );
     if (picked == null || !mounted) return;
     setState(() => _time = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}');
+  }
+
+  ({DateTime date, DayLesson lesson})? _nextLesson() {
+    final model = widget.controller.model.value;
+    if (model == null || _subject == null) return null;
+    for (var i = 1; i <= 60; i++) {
+      final day = addDays(_today, i);
+      for (final it in model.items(day)) {
+        if (it.lesson.subject == _subject && (_kind == null || it.lesson.kind == _kind)) return (date: day, lesson: it);
+      }
+    }
+    return null;
+  }
+
+  void _addStep() {
+    final title = _step.text.trim();
+    if (title.isEmpty) return;
+    setState(() => _steps = [..._steps, DeadlineStep(title)]);
+    _step.clear();
   }
 
   Future<void> _attach() async {
@@ -146,6 +173,7 @@ class _DeadlineSheetBodyState extends State<DeadlineSheetBody> {
   Future<void> _save() async {
     final title = _title.text.trim();
     if (title.isEmpty) return;
+    _addStep();
     setState(() => _busy = true);
     final item = Deadline(
       id: _existing?.id ?? 'd${DateTime.now().microsecondsSinceEpoch}',
@@ -160,10 +188,14 @@ class _DeadlineSheetBodyState extends State<DeadlineSheetBody> {
       details: _details.text.trim(),
       done: _existing?.done ?? false,
       remindMinutes: _remind,
+      steps: _steps,
     );
     widget.controller.store.saveDeadline(item);
     await syncDeadlineReminder(widget.controller, item);
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    final trigger = deadlineTrigger(item);
+    if (!item.done && trigger != null && trigger <= DateTime.now().millisecondsSinceEpoch) showToast(context, 'Время напоминания уже прошло');
+    Navigator.of(context).pop();
   }
 
   Future<void> _delete() async {
@@ -191,6 +223,7 @@ class _DeadlineSheetBodyState extends State<DeadlineSheetBody> {
     final tomorrow = addDays(today, 1);
     final week = addDays(today, 7);
     final dueDate = parseYmd(_due);
+    final next = _nextLesson();
     final custom = _due != ymd(today) && _due != ymd(tomorrow) && _due != ymd(week);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -208,6 +241,15 @@ class _DeadlineSheetBodyState extends State<DeadlineSheetBody> {
           SheetChip(label: 'Сегодня', selected: _due == ymd(today), onTap: () => setState(() => _due = ymd(today))),
           SheetChip(label: 'Завтра', selected: _due == ymd(tomorrow), onTap: () => setState(() => _due = ymd(tomorrow))),
           SheetChip(label: 'Через неделю', selected: _due == ymd(week), onTap: () => setState(() => _due = ymd(week))),
+          if (next != null)
+            SheetChip(
+              label: 'К следующей паре, ${formatDayDate(next.date)}',
+              selected: _due == ymd(next.date) && _time == next.lesson.bell.start,
+              onTap: () => setState(() {
+                _due = ymd(next.date);
+                _time = next.lesson.bell.start;
+              }),
+            ),
           SheetChip(label: custom && dueDate != null ? formatDayDate(dueDate) : 'Другая дата', selected: custom, onTap: _pickDate),
         ]),
         const SizedBox(height: 12),
@@ -226,6 +268,39 @@ class _DeadlineSheetBodyState extends State<DeadlineSheetBody> {
             for (final r in deadlineReminders) SheetChip(label: r.$1, selected: _remind == r.$2, onTap: () => setState(() => _remind = r.$2)),
           ]),
         ],
+        const SheetLabel('Шаги'),
+        if (_steps.isNotEmpty) ...[
+          SheetGroup(children: [
+            for (final (i, step) in _steps.indexed)
+              Row(children: [
+                Expanded(
+                  child: Tap(
+                    label: step.title,
+                    onTap: () => setState(() => _steps = [for (final (k, s) in _steps.indexed) k == i ? DeadlineStep(s.title, done: !s.done) : s]),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 13, 8, 13),
+                      child: Row(children: [CheckMark(done: step.done), const SizedBox(width: 12), Expanded(child: Text(step.title, style: T.body.copyWith(color: step.done ? c.muted : c.text)))]),
+                    ),
+                  ),
+                ),
+                Tap(
+                  label: 'Убрать шаг',
+                  onTap: () => setState(() => _steps = [for (final (k, s) in _steps.indexed) if (k != i) s]),
+                  child: SizedBox(width: 48, height: 48, child: Center(child: AppIcon('close', size: 16, color: c.muted))),
+                ),
+              ]),
+          ]),
+          const SizedBox(height: 8),
+        ],
+        Row(children: [
+          Expanded(child: SheetField(controller: _step, hint: 'Добавить шаг', onSubmitted: _addStep)),
+          const SizedBox(width: 8),
+          Tap(
+            label: 'Добавить шаг',
+            onTap: _addStep,
+            child: Container(width: 48, height: 48, decoration: BoxDecoration(color: c.surface, borderRadius: rounded(14)), alignment: Alignment.center, child: AppIcon('plus', size: 20, color: c.text)),
+          ),
+        ]),
         const SheetLabel('Описание'),
         TextField(
           controller: _details,

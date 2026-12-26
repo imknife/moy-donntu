@@ -18,6 +18,7 @@ public final class ScheduleBoundaryReceiver extends BroadcastReceiver {
                 if (ScheduleRuntime.STOP.equals(intent.getAction())) ScheduleRuntime.stop(context);
                 ScheduleRuntime.refresh(context);
                 ScheduleWidgetProvider.refresh(context);
+                StudyWidgets.refresh(context);
                 ChangeWatch.check(context);
                 ScheduleRuntime.refresh(context);
             } catch (Exception error) {

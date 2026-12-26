@@ -7,7 +7,7 @@
 | Шрифт Onest | SIL Open Font License 1.1 | `assets/fonts/`, текст лицензии: `assets/fonts/LICENSE_Onest.txt` |
 | Значки Lucide (`lucide_icons_flutter`) | ISC; часть значков восходит к Feather (MIT, Cole Bemis) | `assets/fonts/LucideSubset.ttf` |
 | Пакеты Flutter и pub.dev | свои лицензии у каждого пакета | подключаются через `pubspec.yaml` |
-| Снимок расписания и список преподавателей | данные из расписания, опубликованного университетом; права на данные остаются у их владельцев | `assets/seed/` |
+| Снимок расписания, зачёты, экзамены и список преподавателей | данные из расписаний университета и факультета; права на данные остаются у их владельцев | `assets/seed/`, `tool/credits_2026.json` |
 
 ## Шрифт
 

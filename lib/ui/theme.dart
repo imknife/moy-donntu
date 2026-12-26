@@ -23,9 +23,104 @@ class Pal {
     required this.track,
     required this.hairline,
     required this.barIdle,
+    this.switchOff = const Color(0xFF5A6675),
+    this.switchThumb = const Color(0xFFD3D9E0),
+    this.kindColors = const {},
+    this.iconTone,
+    this.corner = 1,
+    this.daySolid = false,
+    this.glass = false,
   });
+  final Map<String, Color> kindColors;
+  final bool glass;
+  final double corner;
+  final Color? iconTone;
+  final bool daySolid;
+
+  Color get dayOn => daySolid ? link : tint;
+  Color get dayOnText => daySolid ? onLink : link;
+
+  Pal copyWith({Color? link, Color? tint, Color? onLink, Color? segmentOn, Color? segmentOnText, Map<String, Color>? kindColors, Color? iconTone, double? corner, bool? daySolid, bool? glass}) => Pal(
+        dark: dark,
+        background: background,
+        surface: surface,
+        text: text,
+        muted: muted,
+        link: link ?? this.link,
+        tint: tint ?? this.tint,
+        border: border,
+        axis: axis,
+        soft: soft,
+        segmentPill: segmentPill,
+        segmentOn: segmentOn ?? this.segmentOn,
+        segmentOnText: segmentOnText ?? this.segmentOnText,
+        danger: danger,
+        changes: changes,
+        onLink: onLink ?? this.onLink,
+        track: track,
+        hairline: hairline,
+        barIdle: barIdle,
+        switchOff: switchOff,
+        switchThumb: switchThumb,
+        kindColors: kindColors ?? this.kindColors,
+        iconTone: iconTone ?? this.iconTone,
+        corner: corner ?? this.corner,
+        daySolid: daySolid ?? this.daySolid,
+        glass: glass ?? this.glass,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is Pal &&
+      other.dark == dark &&
+      other.link == link &&
+      other.tint == tint &&
+      other.onLink == onLink &&
+      other.segmentOn == segmentOn &&
+      other.segmentOnText == segmentOnText &&
+      other.iconTone == iconTone &&
+      other.corner == corner &&
+      other.daySolid == daySolid &&
+      other.glass == glass &&
+      other.kindColors.length == kindColors.length &&
+      kindColors.entries.every((e) => other.kindColors[e.key] == e.value);
+
+  @override
+  int get hashCode => Object.hash(dark, link, tint, onLink, segmentOn, segmentOnText, iconTone, corner, daySolid, glass, Object.hashAll(kindColors.values));
+
+  static Pal lerp(Pal a, Pal b, double t) {
+    Color mix(Color from, Color to) => Color.lerp(from, to, t)!;
+    return Pal(
+      dark: b.dark,
+      background: mix(a.background, b.background),
+      surface: mix(a.surface, b.surface),
+      text: mix(a.text, b.text),
+      muted: mix(a.muted, b.muted),
+      link: mix(a.link, b.link),
+      tint: mix(a.tint, b.tint),
+      border: mix(a.border, b.border),
+      axis: mix(a.axis, b.axis),
+      soft: mix(a.soft, b.soft),
+      segmentPill: mix(a.segmentPill, b.segmentPill),
+      segmentOn: mix(a.segmentOn, b.segmentOn),
+      segmentOnText: mix(a.segmentOnText, b.segmentOnText),
+      danger: mix(a.danger, b.danger),
+      changes: mix(a.changes, b.changes),
+      onLink: mix(a.onLink, b.onLink),
+      track: mix(a.track, b.track),
+      hairline: mix(a.hairline, b.hairline),
+      barIdle: mix(a.barIdle, b.barIdle),
+      switchOff: mix(a.switchOff, b.switchOff),
+      switchThumb: mix(a.switchThumb, b.switchThumb),
+      kindColors: b.kindColors,
+      iconTone: b.iconTone,
+      corner: b.corner,
+      daySolid: b.daySolid,
+      glass: b.glass,
+    );
+  }
   final bool dark;
-  final Color background, surface, text, muted, link, tint, border, axis, soft, segmentPill, segmentOn, segmentOnText, danger, changes, onLink, track, hairline, barIdle;
+  final Color background, surface, text, muted, link, tint, border, axis, soft, segmentPill, segmentOn, segmentOnText, danger, changes, onLink, track, hairline, barIdle, switchOff, switchThumb;
 
   static const light = Pal(
     dark: false,
@@ -56,12 +151,12 @@ class Pal {
     text: Color(0xFFFFFFFF),
     muted: Color(0xFF8D97A1),
     link: Color(0xFF7EBBF9),
-    tint: Color(0xFF2F3E54),
+    tint: Color(0xFF1E3F6A),
     border: Color(0xFF1F2732),
     axis: Color(0xFF8D97A1),
     soft: Color(0xFF2E3540),
     segmentPill: Color(0xFF26313F),
-    segmentOn: Color(0xFF2F3E54),
+    segmentOn: Color(0xFF1E3F6A),
     segmentOnText: Color(0xFF7EBBF9),
     danger: Color(0xFFF0777D),
     changes: Color(0xFF41202C),
@@ -74,6 +169,8 @@ class Pal {
 
 
   (Color, Color)? kindTone(String kind) {
+    final custom = kindColors[kind];
+    if (custom != null) return (custom, Color.alphaBlend(custom.withValues(alpha: dark ? 0.22 : 0.14), surface));
     switch (kind) {
       case 'lecture':
         return dark ? (const Color(0xFF5FCF9A), const Color(0xFF1C3A2E)) : (const Color(0xFF137456), const Color(0xFFE5F3EC));
@@ -81,9 +178,32 @@ class Pal {
         return dark ? (const Color(0xFFF0B54A), const Color(0xFF3D3020)) : (const Color(0xFF8A5A00), const Color(0xFFFBF0DC));
       case 'lab':
         return dark ? (const Color(0xFFB39CFF), const Color(0xFF2F2A4A)) : (const Color(0xFF5B3FC4), const Color(0xFFEEEAFD));
+      case 'exam':
+        return (danger, changes);
+      case 'credit':
+        return (link, tint);
     }
     return null;
   }
+}
+
+BoxDecoration surfaceDecoration(Pal c, double radius, [Color? color]) {
+  return BoxDecoration(color: color ?? c.surface, borderRadius: BorderRadius.circular(cardRadius(c, radius)));
+}
+
+const softCorner = 1.375;
+
+const roundCorner = 2.0;
+
+double cardRadius(Pal c, double radius) => c.corner <= 1 ? radius : (radius * c.corner).clamp(radius, 28.0);
+
+class Corners {
+  static double scale = 1;
+}
+
+BorderRadius rounded(double radius) {
+  if (radius <= 4 || Corners.scale <= 1) return BorderRadius.circular(radius);
+  return BorderRadius.circular((radius * Corners.scale).clamp(radius, 40.0));
 }
 
 class PalScope extends InheritedWidget {

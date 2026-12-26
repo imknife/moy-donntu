@@ -22,6 +22,7 @@ GradeBadgeModel gradeBadge(ZachRow row) {
     return GradeBadgeModel(n >= 4 ? GradeTone.good : (n == 3 ? GradeTone.ok : GradeTone.bad), '$n', _words[n] ?? (mark.isNotEmpty ? mark : 'Оценка'));
   }
   if (RegExp(r'не\s*зач', caseSensitive: false).hasMatch(mark)) return const GradeBadgeModel(GradeTone.bad, '–', 'Не зачтено');
+  if (RegExp(r'не\s*яв|не\s*доп', caseSensitive: false).hasMatch(mark)) return GradeBadgeModel(GradeTone.bad, '–', mark[0].toUpperCase() + mark.substring(1));
   if (mark.isNotEmpty) return GradeBadgeModel(GradeTone.credit, '✓', mark[0].toUpperCase() + mark.substring(1));
   return const GradeBadgeModel(GradeTone.none, '–', 'Не выставлено');
 }
@@ -36,9 +37,11 @@ String _normal(String text) => text.toLowerCase().replaceAll(RegExp(r'[^а-яёa
 List<ZachRow> rowsForSubject(ZachBook? book, String subject) {
   final target = _normal(subject);
   if (book == null || target.isEmpty) return const [];
+  final exact = [for (final row in book.rows) if (_normal(row.dis) == target) row];
+  if (exact.isNotEmpty) return _bySemDesc(exact);
   final rows = [
     for (final row in book.rows)
-      if (_normal(row.dis) == target || _normal(row.dis).contains(target) || target.contains(_normal(row.dis))) row,
+      if (_normal(row.dis).contains(target) || target.contains(_normal(row.dis))) row,
   ];
   return _bySemDesc(rows);
 }

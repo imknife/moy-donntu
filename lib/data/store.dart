@@ -3,13 +3,22 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../domain/attendance.dart';
+import '../domain/badges.dart';
 import '../domain/deadline.dart';
+import '../domain/exam_topics.dart';
 import '../domain/notes.dart';
+import '../domain/planned.dart';
+import '../domain/reminder.dart';
+import '../domain/saved.dart';
+import '../domain/session_result.dart';
+import '../domain/subject_card.dart';
+import '../domain/time_utils.dart';
 import 'material_files.dart';
 
 enum ThemeChoice { system, light, dark }
 
-const defaultQuickServices = ['gradebook', 'rooms', 'teachers'];
+const defaultQuickServices = ['attendance', 'gradebook', 'rooms', 'teachers'];
 
 @immutable
 class Prefs {
@@ -23,7 +32,10 @@ class Prefs {
     this.autoSync = true,
     this.largeText = false,
     this.savedTeachers = const [],
+    this.savedGroups = const [],
+    this.evening = false,
     this.activeTeacher = '',
+    this.lastTeacher = '',
     this.quickServices = defaultQuickServices,
     this.displayName = '',
     this.lockscreen = true,
@@ -35,6 +47,24 @@ class Prefs {
     this.hiddenKinds = const [],
     this.showGaps = true,
     this.readNotices = const [],
+    this.accent = 0,
+    this.accent2 = 0,
+    this.twoAccents = true,
+    this.kindColors = const {},
+    this.iconTone = 'neutral',
+    this.iconColor = 0,
+    this.roundCorners = false,
+    this.daySolid = false,
+    this.betaCode = '',
+    this.betaOn = false,
+    this.savedRooms = const [],
+    this.savedOrder = const [],
+    this.savedLabels = const {},
+    this.glassMenu = true,
+    this.examAlerts = false,
+    this.markAlerts = false,
+    this.markButtons = true,
+    this.dayFeed = false,
   });
   final ThemeChoice theme;
   final int mode;
@@ -45,7 +75,10 @@ class Prefs {
   final bool autoSync;
   final bool largeText;
   final List<String> savedTeachers;
+  final List<String> savedGroups;
+  final bool evening;
   final String activeTeacher;
+  final String lastTeacher;
   final List<String> quickServices;
   final String displayName;
   final bool lockscreen;
@@ -57,6 +90,26 @@ class Prefs {
   final List<String> hiddenKinds;
   final bool showGaps;
   final List<String> readNotices;
+  final int accent;
+  final int accent2;
+  final bool twoAccents;
+  final Map<String, int> kindColors;
+  final String iconTone;
+  final int iconColor;
+  final bool roundCorners;
+  final bool daySolid;
+  final String betaCode;
+  final bool betaOn;
+  final List<String> savedRooms;
+  final List<String> savedOrder;
+  final Map<String, String> savedLabels;
+  final bool glassMenu;
+  final bool examAlerts;
+  final bool markAlerts;
+  final bool markButtons;
+  final bool dayFeed;
+
+  List<SavedRef> get saved => orderedSaved(groups: savedGroups, teachers: savedTeachers, rooms: savedRooms, order: savedOrder);
 
   Prefs copyWith({
     ThemeChoice? theme,
@@ -68,7 +121,10 @@ class Prefs {
     bool? autoSync,
     bool? largeText,
     List<String>? savedTeachers,
+    List<String>? savedGroups,
+    bool? evening,
     String? activeTeacher,
+    String? lastTeacher,
     List<String>? quickServices,
     String? displayName,
     bool? lockscreen,
@@ -80,8 +136,44 @@ class Prefs {
     List<String>? hiddenKinds,
     bool? showGaps,
     List<String>? readNotices,
+    int? accent,
+    int? accent2,
+    bool? twoAccents,
+    Map<String, int>? kindColors,
+    String? iconTone,
+    int? iconColor,
+    bool? roundCorners,
+    bool? daySolid,
+    String? betaCode,
+    bool? betaOn,
+    List<String>? savedRooms,
+    List<String>? savedOrder,
+    Map<String, String>? savedLabels,
+    bool? glassMenu,
+    bool? examAlerts,
+    bool? markAlerts,
+    bool? markButtons,
+    bool? dayFeed,
   }) =>
       Prefs(
+        daySolid: daySolid ?? this.daySolid,
+        betaCode: betaCode ?? this.betaCode,
+        betaOn: betaOn ?? this.betaOn,
+        savedRooms: savedRooms ?? this.savedRooms,
+        savedOrder: savedOrder ?? this.savedOrder,
+        savedLabels: savedLabels ?? this.savedLabels,
+        glassMenu: glassMenu ?? this.glassMenu,
+        examAlerts: examAlerts ?? this.examAlerts,
+        markAlerts: markAlerts ?? this.markAlerts,
+        markButtons: markButtons ?? this.markButtons,
+        dayFeed: dayFeed ?? this.dayFeed,
+        accent: accent ?? this.accent,
+        accent2: accent2 ?? this.accent2,
+        twoAccents: twoAccents ?? this.twoAccents,
+        kindColors: kindColors ?? this.kindColors,
+        iconTone: iconTone ?? this.iconTone,
+        iconColor: iconColor ?? this.iconColor,
+        roundCorners: roundCorners ?? this.roundCorners,
         theme: theme ?? this.theme,
         mode: mode ?? this.mode,
         hidePast: hidePast ?? this.hidePast,
@@ -91,7 +183,10 @@ class Prefs {
         autoSync: autoSync ?? this.autoSync,
         largeText: largeText ?? this.largeText,
         savedTeachers: savedTeachers ?? this.savedTeachers,
+        savedGroups: savedGroups ?? this.savedGroups,
+        evening: evening ?? this.evening,
         activeTeacher: activeTeacher ?? this.activeTeacher,
+        lastTeacher: lastTeacher ?? this.lastTeacher,
         quickServices: quickServices ?? this.quickServices,
         displayName: displayName ?? this.displayName,
         lockscreen: lockscreen ?? this.lockscreen,
@@ -115,7 +210,10 @@ class Prefs {
         'autoSync': autoSync,
         'fontSize': largeText ? 'large' : 'normal',
         'savedTeachers': savedTeachers,
+        'savedGroups': savedGroups,
+        'evening': evening,
         'activeTeacher': activeTeacher,
+        'lastTeacher': lastTeacher,
         'quickServices': quickServices,
         'lockscreen': lockscreen,
         'persistent': persistent,
@@ -126,6 +224,24 @@ class Prefs {
         'hiddenKinds': hiddenKinds,
         'showGaps': showGaps,
         'readNotices': readNotices,
+        'accent': accent,
+        'accent2': accent2,
+        'twoAccents': twoAccents,
+        'kindColors': kindColors,
+        'iconTone': iconTone,
+        'iconColor': iconColor,
+        'roundCorners': roundCorners,
+        'daySolid': daySolid,
+        'betaCode': betaCode,
+        'betaOn': betaOn,
+        'savedRooms': savedRooms,
+        'savedOrder': savedOrder,
+        'savedLabels': savedLabels,
+        'glassMenu': glassMenu,
+        'examAlerts': examAlerts,
+        'markAlerts': markAlerts,
+        'markButtons': markButtons,
+        'dayFeed': dayFeed,
       };
 
   factory Prefs.fromJson(Map<String, dynamic> j) => Prefs(
@@ -138,7 +254,10 @@ class Prefs {
         autoSync: j['autoSync'] as bool? ?? true,
         largeText: j['fontSize'] == 'large',
         savedTeachers: [for (final s in (j['savedTeachers'] as List? ?? const [])) s as String],
+        savedGroups: [for (final s in (j['savedGroups'] as List? ?? const [])) s as String],
+        evening: j['evening'] as bool? ?? false,
         activeTeacher: j['activeTeacher'] as String? ?? '',
+        lastTeacher: j['lastTeacher'] as String? ?? '',
         quickServices: [for (final s in (j['quickServices'] as List? ?? defaultQuickServices)) s as String],
         lockscreen: j['lockscreen'] as bool? ?? true,
         persistent: j['persistent'] as bool? ?? false,
@@ -149,6 +268,24 @@ class Prefs {
         hiddenKinds: [for (final s in (j['hiddenKinds'] as List? ?? const [])) s as String],
         showGaps: j['showGaps'] as bool? ?? true,
         readNotices: [for (final s in (j['readNotices'] as List? ?? const [])) s as String],
+        accent: (j['accent'] as num?)?.toInt() ?? 0,
+        accent2: (j['accent2'] as num?)?.toInt() ?? 0,
+        twoAccents: j['twoAccents'] as bool? ?? true,
+        kindColors: {for (final e in ((j['kindColors'] as Map?) ?? const {}).entries) e.key as String: (e.value as num).toInt()},
+        iconTone: j['iconTone'] as String? ?? 'neutral',
+        iconColor: (j['iconColor'] as num?)?.toInt() ?? 0,
+        roundCorners: j['roundCorners'] as bool? ?? false,
+        daySolid: j['daySolid'] as bool? ?? false,
+        betaCode: j['betaCode'] as String? ?? '',
+        betaOn: j['betaOn'] as bool? ?? false,
+        savedRooms: [for (final s in (j['savedRooms'] as List? ?? const [])) s as String],
+        savedOrder: [for (final s in (j['savedOrder'] as List? ?? const [])) s as String],
+        savedLabels: {for (final e in ((j['savedLabels'] as Map?) ?? const {}).entries) e.key as String: e.value as String},
+        glassMenu: j['glassMenu'] as bool? ?? true,
+        examAlerts: j['examAlerts'] as bool? ?? false,
+        markAlerts: j['markAlerts'] as bool? ?? false,
+        markButtons: j['markButtons'] as bool? ?? true,
+        dayFeed: j['dayFeed'] as bool? ?? false,
       );
 
   @override
@@ -173,13 +310,20 @@ class RecentSearch {
 }
 
 class AppStore {
-  AppStore._(this._sp, Selection selection, Prefs prefs, List<Note> notes, List<RecentSearch> recents, List<MaterialFile> materials, List<Deadline> deadlines)
+  AppStore._(this._sp, Selection selection, Prefs prefs)
       : selection = ValueNotifier(selection),
-        deadlines = ValueNotifier(deadlines),
-        materials = ValueNotifier(materials),
         prefs = ValueNotifier(prefs),
-        notes = ValueNotifier(notes),
-        recents = ValueNotifier(recents);
+        deadlines = ValueNotifier(_list(_sp, 'deadlines', Deadline.fromJson)),
+        materials = ValueNotifier(_list(_sp, 'materials', MaterialFile.fromJson)),
+        notes = ValueNotifier(_list(_sp, 'notes', Note.fromJson)),
+        recents = ValueNotifier(_list(_sp, 'recent-searches', RecentSearch.fromJson)),
+        own = ValueNotifier(_list(_sp, 'own-lessons', PlannedEvent.fromJson)),
+        topics = ValueNotifier(_list(_sp, 'exam-topics', ExamTopic.fromJson)),
+        marks = ValueNotifier(_list(_sp, 'absences', LessonMark.fromJson)),
+        results = ValueNotifier(_list(_sp, 'exam-results', ExamResult.fromJson)),
+        subjects = ValueNotifier(_cards(_sp)),
+        reminders = ValueNotifier(_list(_sp, 'reminders', SetReminder.fromJson)),
+        visits = ValueNotifier(Visits.fromJson(_read(_sp, 'visits') ?? const {}));
 
   final SharedPreferences _sp;
   final ValueNotifier<Selection> selection;
@@ -188,53 +332,44 @@ class AppStore {
   final ValueNotifier<List<Deadline>> deadlines;
   final ValueNotifier<List<RecentSearch>> recents;
   final ValueNotifier<List<MaterialFile>> materials;
+  final ValueNotifier<List<PlannedEvent>> own;
+  final ValueNotifier<List<ExamTopic>> topics;
+  final ValueNotifier<List<LessonMark>> marks;
+  final ValueNotifier<List<ExamResult>> results;
+  final ValueNotifier<SubjectCards> subjects;
+  final ValueNotifier<List<SetReminder>> reminders;
+  final ValueNotifier<Visits> visits;
+
+  static const backupKeys = ['selection', 'preferences', 'name', 'notes', 'deadlines', 'recent-searches', 'own-lessons', 'exam-topics', 'absences', 'exam-results', 'subjects', 'visits'];
+
+  static List<E> _list<E>(SharedPreferences sp, String key, E Function(Map<String, dynamic>) parse) {
+    final raw = sp.getString(key);
+    if (raw == null) return [];
+    try {
+      return [for (final item in jsonDecode(raw) as List) parse(item as Map<String, dynamic>)];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static SubjectCards _cards(SharedPreferences sp) {
+    try {
+      return {for (final e in (_read(sp, 'subjects') ?? const <String, dynamic>{}).entries) e.key: SubjectCard.fromJson(e.value as Map<String, dynamic>)};
+    } catch (_) {
+      return const {};
+    }
+  }
 
   static Future<AppStore> open() async => fromPreferences(await SharedPreferences.getInstance());
 
   static AppStore fromPreferences(SharedPreferences sp) {
     final sel = _read(sp, 'selection');
     final prefs = _read(sp, 'preferences');
-    final rawNotes = sp.getString('notes');
-    var notes = <Note>[];
-    if (rawNotes != null) {
-      try {
-        notes = [for (final n in jsonDecode(rawNotes) as List) Note.fromJson(n as Map<String, dynamic>)];
-      } catch (_) {
-        notes = [];
-      }
-    }
-    var deadlines = <Deadline>[];
-    final rawDeadlines = sp.getString('deadlines');
-    if (rawDeadlines != null) {
-      try {
-        deadlines = [for (final n in jsonDecode(rawDeadlines) as List) Deadline.fromJson(n as Map<String, dynamic>)];
-      } catch (_) {
-        deadlines = [];
-      }
-    }
-    var recents = <RecentSearch>[];
-    final rawRecents = sp.getString('recent-searches');
-    if (rawRecents != null) {
-      try {
-        recents = [for (final n in jsonDecode(rawRecents) as List) RecentSearch.fromJson(n as Map<String, dynamic>)];
-      } catch (_) {
-        recents = [];
-      }
-    }
-    var materials = <MaterialFile>[];
-    final rawMaterials = sp.getString('materials');
-    if (rawMaterials != null) {
-      try {
-        materials = [for (final n in jsonDecode(rawMaterials) as List) MaterialFile.fromJson(n as Map<String, dynamic>)];
-      } catch (_) {
-        materials = [];
-      }
-    }
     final group = sel?['group'] as String? ?? '';
     final name = sp.getString('name') ?? '';
     final base = (prefs == null ? const Prefs() : Prefs.fromJson(prefs)).copyWith(displayName: name);
     final onboarded = prefs?['onboarded'] as bool? ?? group.isNotEmpty;
-    return AppStore._(sp, (group: group, subgroup: ((sel?['subgroup'] as int?) ?? 0).clamp(0, 2)), base.copyWith(onboarded: onboarded), notes, recents, materials, deadlines);
+    return AppStore._(sp, (group: group, subgroup: ((sel?['subgroup'] as int?) ?? 0).clamp(0, 2)), base.copyWith(onboarded: onboarded));
   }
 
   static Map<String, dynamic>? _read(SharedPreferences sp, String key) {
@@ -311,5 +446,98 @@ class AppStore {
   void addRecent(RecentSearch entry) {
     recents.value = [entry, ...recents.value.where((r) => r.title != entry.title)].take(6).toList();
     _sp.setString('recent-searches', jsonEncode([for (final r in recents.value) r.toJson()]));
+  }
+
+  void saveOwn(PlannedEvent item) {
+    own.value = [for (final e in own.value) if (e.id != item.id) e, item]..sort(plannedOrder);
+    _persistOwn();
+  }
+
+  void removeOwn(String id) {
+    own.value = [for (final e in own.value) if (e.id != id) e];
+    _persistOwn();
+  }
+
+  void _persistOwn() => _sp.setString('own-lessons', jsonEncode([for (final e in own.value) e.toJson()]));
+
+  void setTopics(List<ExamTopic> next) {
+    topics.value = next;
+    _sp.setString('exam-topics', jsonEncode([for (final t in next) t.toJson()]));
+  }
+
+  LessonMark? markOf(DateTime date, String key) {
+    final id = '${ymd(date)}|$key';
+    for (final m in marks.value) {
+      if (m.id == id) return m;
+    }
+    return null;
+  }
+
+  void setMarks(List<LessonMark> items) {
+    final ids = {for (final m in items) m.id};
+    _saveMarks([for (final m in marks.value) if (!ids.contains(m.id)) m, ...items]);
+  }
+
+  void removeMarks(Set<String> ids) => _saveMarks([for (final m in marks.value) if (!ids.contains(m.id)) m]);
+
+  void _saveMarks(List<LessonMark> next) {
+    marks.value = next;
+    _sp.setString('absences', jsonEncode([for (final m in next) m.toJson()]));
+  }
+
+  void setResult(ExamResult item, {bool clear = false}) {
+    results.value = [for (final r in results.value) if (r.id != item.id) r, if (!clear) item];
+    _sp.setString('exam-results', jsonEncode([for (final r in results.value) r.toJson()]));
+  }
+
+  void setSubject(String subject, SubjectCard Function(SubjectCard card) change) {
+    final next = change(cardOf(subjects.value, subject));
+    subjects.value = {for (final e in subjects.value.entries) if (e.key != subject) e.key: e.value, if (!next.isEmpty) subject: next};
+    _sp.setString('subjects', jsonEncode({for (final e in subjects.value.entries) e.key: e.value.toJson()}));
+  }
+
+  void saveReminder(SetReminder item) => _setReminders([for (final r in reminders.value) if (r.id != item.id) r, item]);
+
+  void removeReminder(int id) => _setReminders([for (final r in reminders.value) if (r.id != id) r]);
+
+  void dropPastReminders(int nowMillis) {
+    if (reminders.value.any((r) => r.at <= nowMillis)) _setReminders([for (final r in reminders.value) if (r.at > nowMillis) r]);
+  }
+
+  void _setReminders(List<SetReminder> next) {
+    reminders.value = next..sort((a, b) => a.at - b.at);
+    _sp.setString('reminders', jsonEncode([for (final r in next) r.toJson()]));
+  }
+
+  void visit(DateTime today) {
+    final next = visits.value.on(today);
+    if (identical(next, visits.value)) return;
+    visits.value = next;
+    _sp.setString('visits', jsonEncode(next.toJson()));
+  }
+
+  Map<String, String> exportAll() => {for (final key in backupKeys) if (_sp.getString(key) != null) key: _sp.getString(key)!};
+
+  Future<void> importAll(Map<String, String> data) async {
+    for (final key in backupKeys) {
+      final value = data[key];
+      if (value != null) {
+        await _sp.setString(key, value);
+      } else if (key != 'selection' && key != 'preferences') {
+        await _sp.remove(key);
+      }
+    }
+    final fresh = AppStore.fromPreferences(_sp);
+    prefs.value = fresh.prefs.value;
+    selection.value = fresh.selection.value;
+    deadlines.value = fresh.deadlines.value;
+    notes.value = fresh.notes.value;
+    recents.value = fresh.recents.value;
+    own.value = fresh.own.value;
+    topics.value = fresh.topics.value;
+    marks.value = fresh.marks.value;
+    results.value = fresh.results.value;
+    subjects.value = fresh.subjects.value;
+    visits.value = fresh.visits.value;
   }
 }

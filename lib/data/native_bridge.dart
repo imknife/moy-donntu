@@ -38,6 +38,9 @@ abstract class NativeBridge {
   Future<bool> scheduleManual(int id, int at, String title, String body);
   Future<void> cancelManual(int id);
   Future<bool> openCalendarFile(String path);
+  Future<int> buildNumber();
+  Future<String> takePage();
+  Future<String> installUpdate(String path, String sha256);
 }
 
 class MethodChannelBridge implements NativeBridge {
@@ -84,6 +87,15 @@ class MethodChannelBridge implements NativeBridge {
 
   @override
   Future<bool> openCalendarFile(String path) async => await _call<bool>('openCalendar', path) ?? false;
+
+  @override
+  Future<String> takePage() async => await _call<String>('takePage') ?? '';
+
+  @override
+  Future<int> buildNumber() async => (await _call<int>('buildNumber')) ?? 0;
+
+  @override
+  Future<String> installUpdate(String path, String sha256) async => await _call<String>('installUpdate', {'path': path, 'sha256': sha256}) ?? 'error';
 }
 
 class NoNativeBridge implements NativeBridge {
@@ -115,4 +127,13 @@ class NoNativeBridge implements NativeBridge {
 
   @override
   Future<bool> openCalendarFile(String path) async => false;
+
+  @override
+  Future<String> takePage() async => '';
+
+  @override
+  Future<int> buildNumber() async => 0;
+
+  @override
+  Future<String> installUpdate(String path, String sha256) async => 'error';
 }

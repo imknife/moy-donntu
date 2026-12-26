@@ -8,15 +8,30 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import ru.donntu.schedule.ScheduleRuntime
 import ru.donntu.schedule.ScheduleWidgetProvider
+import ru.donntu.schedule.StudyWidgets
 
 class MainActivity : FlutterActivity() {
     override fun getInitialRoute(): String? = "/"
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
+    private fun takePage(): String {
+        val current = intent ?: return ""
+        if (current.action != StudyWidgets.ACTION || current.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return ""
+        val page = current.getStringExtra(StudyWidgets.EXTRA) ?: ""
+        current.removeExtra(StudyWidgets.EXTRA)
+        return page
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -39,11 +54,13 @@ class MainActivity : FlutterActivity() {
                 ScheduleRuntime.save(context, raw)
                 ScheduleRuntime.refresh(context)
                 ScheduleWidgetProvider.refresh(context)
+                StudyWidgets.refresh(context)
                 true
             }
             "refresh" -> {
                 val exact = ScheduleRuntime.refresh(context)
                 ScheduleWidgetProvider.refresh(context)
+                StudyWidgets.refresh(context)
                 exact
             }
             "resume" -> {
@@ -65,8 +82,39 @@ class MainActivity : FlutterActivity() {
                 true
             }
             "openSettings" -> openSettings(context, call.arguments as String)
+            "takePage" -> takePage()
+            "buildNumber" -> PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
+            "installUpdate" -> {
+                val args = call.arguments as Map<*, *>
+                installUpdate(context, args["path"] as String, args["sha256"] as String)
+            }
             else -> throw IllegalArgumentException("Неизвестный вызов")
         }
+    }
+
+    private fun installUpdate(context: Context, path: String, sha256: String): String {
+        val allowed = java.io.File(context.cacheDir, "updates").canonicalFile
+        val file = java.io.File(path).canonicalFile
+        require(file.path.startsWith(allowed.path + java.io.File.separator)) { "Недопустимый путь" }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (!actual.equals(sha256, ignoreCase = true)) return "hash"
+        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + context.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return "permission"
+        }
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".updates", file)
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+        return "started"
     }
 
     private fun openCalendar(context: Context, path: String): Boolean {

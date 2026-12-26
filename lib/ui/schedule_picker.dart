@@ -10,6 +10,7 @@ import 'derived.dart';
 import 'group_picker.dart';
 import 'icons.dart';
 import 'not_found.dart';
+import 'saved_list.dart';
 import 'theme.dart';
 import 'type_settings.dart';
 import 'widgets.dart';
@@ -28,8 +29,7 @@ class _SchedulePickerBodyState extends State<SchedulePickerBody> {
   late int _tab = widget.controller.store.prefs.value.activeTeacher.isNotEmpty ? 1 : 0;
 
   void _switchTab(int i) {
-    final store = widget.controller.store;
-    if (i == 0 && store.prefs.value.activeTeacher.isNotEmpty) store.setPrefs((p) => p.copyWith(activeTeacher: ''));
+    widget.controller.showTeacherMode(i == 1);
     setState(() => _tab = i);
   }
 
@@ -40,6 +40,14 @@ class _SchedulePickerBodyState extends State<SchedulePickerBody> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: SegmentedPill(options: const ['Группа', 'Преподаватели'], value: _tab, onChanged: _switchTab, height: 36),
           ),
+          if (widget.sheet)
+            SavedChips(
+              app: widget.controller,
+              onOpen: (ref) {
+                final navigator = Navigator.of(context)..pop();
+                openSaved(navigator.context, ref);
+              },
+            ),
           Expanded(
             child: _tab == 0
                 ? GroupPickerBody(controller: widget.controller, onChosen: widget.onChosen, sheet: widget.sheet)
@@ -69,7 +77,7 @@ class _TeacherPickerBodyState extends State<TeacherPickerBody> {
   }
 
   void _choose(String name) {
-    widget.controller.store.setPrefs((p) => p.copyWith(activeTeacher: name, savedTeachers: p.savedTeachers.contains(name) ? p.savedTeachers : [...p.savedTeachers, name]));
+    widget.controller.store.setPrefs((p) => p.copyWith(activeTeacher: name, lastTeacher: name, savedTeachers: p.savedTeachers.contains(name) ? p.savedTeachers : [...p.savedTeachers, name]));
     final navigator = Navigator.of(context);
     if (navigator.canPop()) navigator.pop();
     widget.onChosen?.call();
@@ -157,30 +165,45 @@ class _TeacherRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    return Tap(
-      label: title,
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 60),
-        padding: const EdgeInsets.only(left: 20, top: 8, bottom: 8, right: 8),
-        color: selected ? c.tint : Colors.transparent,
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: T.subject.copyWith(color: selected ? c.link : c.text)),
-                  if (detail != null && detail!.isNotEmpty) Text(detail!.cased, style: T.micro.copyWith(color: c.muted)),
-                ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Tap(
+        label: title,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 60),
+          padding: const EdgeInsets.only(left: 12, top: 8, bottom: 8, right: 4),
+          decoration: BoxDecoration(
+            color: selected ? c.tint : c.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: selected ? c.link : Colors.transparent, width: 1.5),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(color: selected ? c.surface : c.background, borderRadius: rounded(10)),
+                alignment: Alignment.center,
+                child: AppIcon('teacher', size: 20, color: selected ? c.link : c.text),
               ),
-            ),
-            Tap(
-              label: saved ? 'Убрать из сохранённых' : 'Сохранить преподавателя',
-              onTap: onStar,
-              child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon('star', size: 20, color: saved ? c.link : c.muted))),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: T.subject.copyWith(color: selected ? c.link : c.text)),
+                    if (detail != null && detail!.isNotEmpty) Text(detail!.cased, style: T.micro.copyWith(color: c.muted)),
+                  ],
+                ),
+              ),
+              Tap(
+                label: saved ? 'Убрать из сохранённых' : 'Сохранить преподавателя',
+                onTap: onStar,
+                child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon('star', size: 20, color: saved ? c.link : c.muted))),
+              ),
+            ],
+          ),
         ),
       ),
     );

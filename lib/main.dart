@@ -50,6 +50,10 @@ class _BootState extends State<Boot> {
   @override
   void initState() {
     super.initState();
+    _start();
+  }
+
+  void _start() {
     bootstrap().then((c) {
       if (!mounted) return;
       setState(() => _controller = c);
@@ -70,7 +74,14 @@ class _BootState extends State<Boot> {
           ? const SizedBox.expand()
           : Directionality(
               textDirection: TextDirection.ltr,
-              child: Center(child: Text('Не удалось загрузить данные: $_error', style: TextStyle(color: dark ? Colors.white : Colors.black))),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  setState(() => _error = null);
+                  _start();
+                },
+                child: Center(child: Text('Не удалось загрузить данные\n\nПовторить', textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: dark ? Colors.white : Colors.black))),
+              ),
             ),
     );
   }

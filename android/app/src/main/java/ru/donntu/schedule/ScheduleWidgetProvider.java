@@ -52,8 +52,8 @@ public final class ScheduleWidgetProvider extends AppWidgetProvider {
         if (!data.fresh(now)) {
             message(views, "Обновите расписание", "Откройте приложение — сохранённые данные устарели");
         } else {
-            List<ScheduleSnapshot.Lesson> day = data.day(now);
             ScheduleSnapshot.Lesson current = data.current(now), next = data.next(now);
+            List<ScheduleSnapshot.Lesson> day = data.day(current == null && next != null ? next.start : now);
             int rows = rowsFor(manager, id);
             int from = 0;
             for (int i = 0; i < day.size(); i++) {

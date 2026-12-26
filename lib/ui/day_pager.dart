@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../data/schedule_model.dart';
 import '../domain/time_utils.dart';
+import 'attendance_page.dart';
 import 'derived.dart';
 import 'icons.dart';
 import 'lesson_card.dart';
 import 'schedule_env.dart';
+import 'scope.dart';
 import 'theme.dart';
 
 final DateTime pagerAnchor = DateTime.utc(2020, 1, 1);
@@ -102,28 +104,39 @@ class DayPage extends StatelessWidget {
       return Derived<int>(
         listenable: env.clock,
         read: () => env.model.items(date).where((x) => x.bell.endMinutes > env.clock.value.minute).length,
-        builder: (context, _) => _list(env.model.rows(date, showCancelled: showCancelled, hideEndedBefore: env.clock.value.minute), isToday),
+        builder: (context, _) => _list(context, env.model.rows(date, showCancelled: showCancelled, hideEndedBefore: env.clock.value.minute), isToday),
       );
     }
-    return _list(env.model.rows(date, showCancelled: showCancelled), isToday);
+    return _list(context, env.model.rows(date, showCancelled: showCancelled), isToday);
   }
 
-  Widget _list(List<RowSpec> rows, bool isToday) {
-    final blocks = _blocks(rows, isToday);
+  Widget _list(BuildContext context, List<RowSpec> rows, bool isToday) {
+    final blocks = DayBlocks(env: env, date: date, showCancelled: showCancelled, hiddenKinds: hiddenKinds, showGaps: showGaps).build(context, rows: rows);
     return ScrollReporter(
       env: env,
       child: ValueListenableBuilder<double>(
         valueListenable: env.headerHeight,
         builder: (context, h, _) => ListView.builder(
-          padding: EdgeInsets.fromLTRB(8, h, 8, 76),
+          padding: EdgeInsets.fromLTRB(8, h, 8, 76 + MediaQuery.paddingOf(context).bottom),
           itemCount: blocks.length,
           itemBuilder: (context, i) => Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: blocks[i]),
         ),
       ),
     );
   }
+}
 
-  List<Widget> _blocks(List<RowSpec> rows, bool isToday) {
+class DayBlocks {
+  const DayBlocks({required this.env, required this.date, required this.showCancelled, required this.hiddenKinds, required this.showGaps});
+  final ScheduleEnv env;
+  final DateTime date;
+  final bool showCancelled;
+  final Set<String> hiddenKinds;
+  final bool showGaps;
+
+  List<Widget> build(BuildContext context, {List<RowSpec>? rows}) {
+    final app = context.app;
+    final isToday = sameDay(date, env.clock.value.today);
     final blocks = <Widget>[];
     var island = <Widget>[];
     RowSpec? previous;
@@ -132,7 +145,7 @@ class DayPage extends StatelessWidget {
       island = [];
     }
 
-    for (final row in rows) {
+    for (final row in rows ?? env.model.rows(date, showCancelled: showCancelled)) {
       if (row is CardRow && hiddenKinds.contains(row.item.lesson.kind)) continue;
       if (row is GapRow && !showGaps) continue;
       switch (row) {
@@ -143,8 +156,11 @@ class DayPage extends StatelessWidget {
             names: env.model.names,
             clock: env.clock,
             notes: env.store.notes,
+            subjects: env.store.subjects,
             isToday: isToday && sameDay(row.date, date),
             onOpen: env.openLesson,
+            onMenu: env.lessonMenu,
+            footer: env.marking ? MarkRow(app: app, date: row.date, lesson: row.item, padding: const EdgeInsets.only(left: 88, right: 12)) : null,
           ));
         case GapRow():
           island.add(GapTile(minutes: row.minutes));
@@ -158,6 +174,8 @@ class DayPage extends StatelessWidget {
       previous = row;
     }
     flush();
+    if (blocks.isEmpty) blocks.add(const _Empty(EmptyRow('Всё скрыто фильтром')));
+    if (env.marking && !date.isAfter(env.clock.value.today)) blocks.add(MarkAllButton(app: app, date: date, items: env.shown(date)));
     return blocks;
   }
 }
@@ -172,7 +190,7 @@ class _Island extends StatelessWidget {
     return Container(
       width: double.infinity,
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+      decoration: surfaceDecoration(c, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
     );
   }
@@ -197,7 +215,7 @@ class _Empty extends StatelessWidget {
     final c = context.pal;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 44, horizontal: 12),
-      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(16)),
+      decoration: surfaceDecoration(c, 16),
       child: Column(
         children: [
           AppIcon('sun', size: 48, color: c.muted),

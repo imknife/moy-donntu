@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/schedule_model.dart';
 import '../data/store.dart';
+import '../domain/schedule.dart';
 
 class ScheduleEnv {
   const ScheduleEnv({
@@ -15,6 +16,9 @@ class ScheduleEnv {
     required this.openCancelled,
     required this.openDay,
     required this.motion,
+    this.hiddenKinds = const {},
+    this.lessonMenu,
+    this.marking = false,
   });
   final ScheduleModel model;
   final AppStore store;
@@ -26,6 +30,13 @@ class ScheduleEnv {
   final void Function(CancelledRow row) openCancelled;
   final void Function(DateTime day) openDay;
   final bool motion;
+  final Set<String> hiddenKinds;
+  final void Function(CardRow row)? lessonMenu;
+  final bool marking;
+
+  List<DayLesson> shown(DateTime day) => hiddenKinds.isEmpty ? model.items(day) : [for (final it in model.items(day)) if (!hiddenKinds.contains(it.lesson.kind)) it];
+
+  List<String> kinds(DateTime day) => hiddenKinds.isEmpty ? model.kinds(day) : [for (final k in model.kinds(day)) if (!hiddenKinds.contains(k)) k];
 }
 
 class ScrollReporter extends StatelessWidget {

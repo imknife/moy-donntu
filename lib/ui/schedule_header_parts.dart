@@ -58,7 +58,7 @@ class ModeSwitch extends StatelessWidget {
     const radius = 6.0;
     return Container(
       padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: c.track, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(color: c.track, borderRadius: rounded(8)),
       child: LayoutBuilder(
         builder: (context, box) {
           final count = modeKinds.length;
@@ -76,7 +76,7 @@ class ModeSwitch extends StatelessWidget {
                 top: 0,
                 width: widths[value],
                 height: height,
-                child: DecoratedBox(decoration: BoxDecoration(color: c.segmentOn, borderRadius: BorderRadius.circular(radius))),
+                child: DecoratedBox(decoration: BoxDecoration(color: c.segmentOn, borderRadius: rounded(radius))),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,

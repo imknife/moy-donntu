@@ -1,20 +1,27 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 
-import '../data/store.dart';
+import '../data/loader.dart';
+import '../data/specs.dart';
+import '../data/session_items.dart';
+import '../domain/directory.dart';
+import '../domain/schedule.dart';
+import '../domain/time_utils.dart';
 import 'common.dart';
 import 'derived.dart';
 import 'group_picker.dart';
-import 'icons.dart';
 import 'not_found.dart';
+import 'saved_list.dart';
+import 'saved_schedules.dart';
 import 'scope.dart';
+import 'session_page.dart';
+import 'settings_group.dart';
+import 'share_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
-import 'type_settings.dart';
+
+bool isMaster(String code) => RegExp(r'м-\d').hasMatch(code);
+
+String courseLabel(GroupInfo g) => isMaster(g.code) ? 'Магистратура' : '${g.course ?? 0} курс';
 
 class GroupsPage extends StatefulWidget {
   const GroupsPage({super.key});
@@ -25,6 +32,8 @@ class GroupsPage extends StatefulWidget {
 
 class _GroupsPageState extends State<GroupsPage> {
   final TextEditingController _search = TextEditingController();
+  int _tab = 0;
+  String? _course;
 
   @override
   void dispose() {
@@ -32,8 +41,12 @@ class _GroupsPageState extends State<GroupsPage> {
     super.dispose();
   }
 
-  Future<void> _choose(String code) async {
+  Future<void> _openGroup(String code) async {
     final app = context.app;
+    if (app.store.selection.value.group.isNotEmpty) {
+      await context.open('group', {'group': code});
+      return;
+    }
     try {
       await app.chooseGroup(code);
     } catch (_) {
@@ -45,135 +58,129 @@ class _GroupsPageState extends State<GroupsPage> {
   @override
   Widget build(BuildContext context) {
     final app = context.app;
-    final c = context.pal;
     return PageScaffold(
       title: 'Мои расписания',
       children: [
-        ValueListenableBuilder<Selection>(
-          valueListenable: app.store.selection,
-          builder: (context, sel, _) => SurfaceCard(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Моя группа · ${sel.group.isEmpty ? 'не выбрана' : sel.group}'.cased, style: T.subject.copyWith(color: c.text)),
-              const SizedBox(height: 8),
-              if (sel.group.isNotEmpty)
-                SegmentedPill(options: const ['Вся группа', '1 подгруппа', '2 подгруппа'], value: sel.subgroup, onChanged: app.chooseSubgroup, height: 34)
-              else
-                Text('Нажмите на свою группу в списке — подгруппу можно уточнить потом.'.cased, style: T.caption.copyWith(color: c.muted)),
-            ]),
-          ),
+        ListenableBuilder(
+          listenable: Listenable.merge([app.model, app.teacherModel, app.store.selection, app.store.prefs, app.store.own, app.clock]),
+          builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_current(context), ..._saved(context)]),
         ),
-        ValueListenableBuilder<Selection>(
-          valueListenable: app.store.selection,
-          builder: (context, sel, _) => sel.group.isEmpty
-              ? const SizedBox.shrink()
-              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const SectionLabel('Экспорт'),
-                  RowsCard(children: [
-                    MenuRow(icon: 'calendarExport', title: 'Экспорт в календарь (.ics)', detail: 'Добавить расписание в календарь телефона', onTap: () => context.open('calendar')),
-                  ]),
-                  const SectionLabel('Сменить группу'),
-                ]),
-        ),
-        SearchBox(controller: _search, hint: 'Найти группу'),
+        const SectionLabel('Все расписания'),
+        SegmentedPill(options: const ['Группы', 'Преподаватели'], value: _tab, onChanged: (i) => setState(() => _tab = i), height: 36),
         const VGap(8),
-        ValueListenableBuilder(
-          valueListenable: app.groups,
-          builder: (context, groups, _) => ListenableBuilder(
-            listenable: Listenable.merge([_search, app.store.selection]),
-            builder: (context, _) {
-              final list = filterGroups(groups, _search.text);
-              if (list.isEmpty) return const NothingFound(hint: 'Такой группы нет. Попробуйте другое название или факультет.');
-              final current = app.store.selection.value.group;
-              return SurfaceCard(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(children: [
-                  for (final g in list)
-                    Row(children: [
-                      Expanded(
-                        child: MenuRow(
-                          icon: 'schedule',
-                          title: g.code,
-                          detail: '${g.faculty}${g.course != null ? ' · ${g.course} курс' : ''}',
-                          trailing: g.code == current ? AppIcon('check', size: 20, color: c.link) : const SizedBox(width: 0),
-                          onTap: () => _choose(g.code),
-                        ),
-                      ),
-                      Tap(
-                        label: 'Посмотреть расписание ${g.code}',
-                        onTap: () => context.open('group', {'group': g.code}),
-                        child: Container(
-                          margin: const EdgeInsets.only(right: 12),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          decoration: BoxDecoration(color: c.soft, borderRadius: BorderRadius.circular(12)),
-                          child: Text('Посмотреть'.cased, style: T.caption.copyWith(color: c.text)),
-                        ),
-                      ),
-                    ]),
-                ]),
-              );
-            },
-          ),
+        SearchBox(controller: _search, hint: _tab == 0 ? 'Найти группу' : 'Фамилия преподавателя'),
+        const VGap(8),
+        ListenableBuilder(
+          listenable: Listenable.merge([_search, app.store.selection, app.store.prefs, app.groups]),
+          builder: (context, _) => _tab == 0 ? _groups(context) : _teachers(context),
         ),
       ],
     );
   }
-}
 
-class CalendarExportPage extends StatefulWidget {
-  const CalendarExportPage({super.key});
-
-  @override
-  State<CalendarExportPage> createState() => _CalendarExportPageState();
-}
-
-class _CalendarExportPageState extends State<CalendarExportPage> {
-  bool _busy = false;
-
-  Future<void> _add(String path) async {
-    final app = context.app;
-    setState(() => _busy = true);
-    try {
-      final text = await app.hub.api.send(path);
-      final dir = Directory('${(await getTemporaryDirectory()).path}${Platform.pathSeparator}share_plus');
-      await dir.create(recursive: true);
-      final file = File('${dir.path}${Platform.pathSeparator}raspisanie.ics');
-      await file.writeAsString(text);
-      final opened = await app.native.openCalendarFile(file.path);
-      if (!opened) await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: 'text/calendar', name: 'raspisanie.ics')]));
-    } catch (_) {
-      if (mounted) showToast(context, 'Не удалось получить расписание. Проверьте соединение');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _current(BuildContext context) {
     final app = context.app;
     final c = context.pal;
     final sel = app.store.selection.value;
-    final base = app.hub.api.baseUrl;
-    final path = sel.group.isEmpty ? null : '/groups/${Uri.encodeComponent(sel.group)}/calendar.ics?sub=${sel.subgroup}';
-    return PageScaffold(
-      title: 'Экспорт расписания',
-      children: [
-        SurfaceCard(child: Text(sel.group.isEmpty ? 'Группа не выбрана' : sel.group, style: T.heading.copyWith(color: c.text))),
-        const VGap(12),
-        if (path == null || base == null)
-          const EmptyBox(icon: 'calendarExport', title: 'Экспорт недоступен', text: 'Он появляется, когда выбрана группа и настроен адрес сервера.')
-        else ...[
-          PrimaryButton(label: _busy ? 'Загружаю…' : 'Добавить в календарь', enabled: !_busy, onTap: () => _add(path)),
-          const VGap(8),
-          PrimaryButton(
-            label: 'Скопировать ссылку подписки',
-            secondary: true,
-            onTap: () {
-              Clipboard.setData(ClipboardData(text: '$base$path'));
-              showToast(context, 'Ссылка скопирована');
-            },
+    final teacher = app.store.prefs.value.activeTeacher;
+    final model = sourceModel(context);
+    if (model == null) return const SizedBox.shrink();
+    final now = app.clock.value;
+    final exam = upcomingSession(model, now.today, now.minute).where((x) => x.lesson.lesson.kind != 'consultation').firstOrNull;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SurfaceCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(teacher.isEmpty ? sel.group : fullTeacherName(teacher, app.names), style: T.lessonTitle.copyWith(color: c.text)),
+          const SizedBox(height: 2),
+          Text(nowLine(model, now.today, now.minute), style: T.caption.copyWith(color: c.muted)),
+          if (exam != null) ...[
+            const SizedBox(height: 14),
+            Tap(
+              label: 'Ближайший экзамен, ${exam.lesson.lesson.subject}',
+              onTap: () => context.open('exam', {'subject': exam.lesson.lesson.subject}),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(daysLeftLabel(now.today, exam.date), style: T.heading.copyWith(color: c.link)),
+                Text(exam.lesson.lesson.subject, style: T.subject.copyWith(color: c.text)),
+                Text('${kindLabel[exam.lesson.lesson.kind]} · ${sessionWhen(exam)}', style: T.caption.copyWith(color: c.muted)),
+              ]),
+            ),
+          ],
+          const SizedBox(height: 12),
+          if (teacher.isEmpty)
+            SegmentedPill(options: const ['Вся группа', '1 подгруппа', '2 подгруппа'], value: sel.subgroup, onChanged: app.chooseSubgroup, height: 34)
+          else if (sel.group.isNotEmpty)
+            PrimaryButton(label: 'Вернуться к ${sel.group}', onTap: () => app.showTeacherMode(false)),
+        ]),
+      ),
+      SettingsGroup(children: [
+        SettingsRow(icon: 'schedule', title: 'Открыть расписание', onTap: () => context.openTab(1)),
+        SettingsRow(icon: 'session', title: 'Сессия', onTap: () => context.open('session')),
+        SettingsRow(icon: 'plus', title: 'Свои занятия', detail: app.store.own.value.isEmpty ? null : '${app.store.own.value.length}', onTap: () => context.open('own-lessons')),
+        SettingsRow(icon: 'swap', title: 'Сравнить расписания', onTap: () => context.open('compare')),
+        SettingsRow(icon: 'share', title: 'Поделиться', onTap: () => showShareSheet(context, model: model, day: now.today)),
+      ]),
+    ]);
+  }
+
+  List<Widget> _saved(BuildContext context) {
+    final items = context.app.store.prefs.value.saved;
+    return items.isEmpty ? const [] : [const SectionLabel('Сохранённые'), SavedList(items: items)];
+  }
+
+  Widget _groups(BuildContext context) {
+    final app = context.app;
+    final c = context.pal;
+    final all = app.groups.value;
+    final saved = app.store.prefs.value.savedGroups;
+    final own = app.store.selection.value.group;
+    final courses = {for (final g in all) courseLabel(g)}.toList()..sort();
+    final mine = all.where((g) => g.code == own).map(courseLabel).firstOrNull;
+    final course = _course ?? mine ?? courses.firstOrNull ?? '';
+    final searching = _search.text.trim().isNotEmpty;
+    final list = searching ? filterGroups(all, _search.text) : [for (final g in all) if (courseLabel(g) == course) g];
+    return Column(children: [
+      if (!searching && courses.length > 1) ...[ChipRow(options: courses, value: course, onChanged: (v) => setState(() => _course = v)), const VGap(8)],
+      if (list.isEmpty)
+        const NothingFound(hint: '')
+      else
+        RowsCard(children: [
+          for (final g in list)
+            ScheduleRow(
+              icon: 'people',
+              title: g.code,
+              detail: searching ? Text(courseLabel(g), style: T.micro.copyWith(color: c.muted)) : null,
+              current: g.code == own,
+              saved: saved.contains(g.code),
+              onStar: () => toggleSavedGroup(app, g.code),
+              onTap: () => _openGroup(g.code),
+            ),
+        ]),
+    ]);
+  }
+
+  Widget _teachers(BuildContext context) {
+    final app = context.app;
+    final c = context.pal;
+    final q = _search.text.trim().toLowerCase();
+    return ResourceView<List<TeacherHit>>(
+      resource: app.hub.watch(teachersSpec()),
+      builder: (context, all) {
+        final rows = [for (final t in all) if ('${t.name} ${fullTeacherName(t.name, app.names)}'.toLowerCase().contains(q)) t];
+        if (rows.isEmpty) return const NothingFound(icon: 'teacher', hint: '');
+        return LimitedRows(
+          key: ValueKey(q),
+          count: rows.length,
+          row: (i) => ScheduleRow(
+            icon: 'teacher',
+            title: fullTeacherName(rows[i].name, app.names),
+            detail: Text(pluralLessons(rows[i].lessons), style: T.micro.copyWith(color: c.muted)),
+            saved: app.store.prefs.value.savedTeachers.contains(rows[i].name),
+            onStar: () => toggleSavedTeacher(app, rows[i].name),
+            onTap: () => context.open('teacher', {'name': rows[i].name}),
           ),
-        ],
-      ],
+        );
+      },
     );
   }
 }

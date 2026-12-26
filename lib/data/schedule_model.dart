@@ -70,7 +70,7 @@ class ScheduleModel {
 
   CancelledLesson? findCancelled(DateTime d, String key) {
     for (final x in cancelled(d)) {
-      if (cancelledKey(x.num) == key) return x;
+      if (cancelledKey(x) == key) return x;
     }
     return null;
   }
@@ -84,12 +84,11 @@ class ScheduleModel {
     final all = items(d);
     final visible = hideEndedBefore == null ? all : all.where((x) => x.bell.endMinutes > hideEndedBefore).toList();
     final rows = <RowSpec>[];
-    final next = visible.isEmpty ? nextStudyDay(pkg, d, subgroup, nowInstant) : null;
     if (visible.isNotEmpty) {
       _addCards(rows, visible, d);
     } else {
-      final title = all.isNotEmpty ? 'Занятия закончились' : (_holiday(d) ?? 'Свободный день');
-      rows.add(EmptyRow(title, next == null ? 'Расписание появится после публикации' : null));
+      final title = all.isNotEmpty ? 'Занятия закончились' : (dayOff(pkg, d) ?? 'Свободный день');
+      rows.add(EmptyRow(title));
     }
     if (showCancelled) {
       for (final c in cancelled(d)) {
@@ -97,14 +96,6 @@ class ScheduleModel {
       }
     }
     return rows;
-  }
-
-  String? _holiday(DateTime d) {
-    final s = ymd(d);
-    for (final h in pkg.calendar?.holidays ?? const <Holiday>[]) {
-      if (h.date == s) return h.name;
-    }
-    return null;
   }
 
   static void _addCards(List<RowSpec> rows, List<DayLesson> list, DateTime date) {

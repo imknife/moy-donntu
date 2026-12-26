@@ -1,7 +1,7 @@
 import 'models.dart';
 import 'time_utils.dart';
 
-const periodName = {'study': 'Учёба', 'credits': 'Зачётная неделя', 'exams': 'Сессия', 'break': 'Каникулы'};
+const periodName = {'study': 'Учёба', 'credits': 'Зачётная неделя', 'exams': 'Сессия', 'break': 'Каникулы', 'unpublished': 'Расписание ещё не вышло'};
 
 int _dayIndex(DateTime d) => DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
 

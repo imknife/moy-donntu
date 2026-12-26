@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:isolate';
+import 'background.dart';
 import 'dart:typed_data';
 
 import 'loader.dart';
@@ -14,7 +14,7 @@ class SeedStore {
   final SeedBytes bytes;
   Future<Map<String, String>>? _entries;
 
-  Future<Map<String, String>> get entries => _entries ??= Isolate.run(() => _split(bytes.seed));
+  Future<Map<String, String>> get entries => _entries ??= runInBackground(() => _split(bytes.seed));
 
   Future<String?> raw(String key) async => (await entries)[key];
 
