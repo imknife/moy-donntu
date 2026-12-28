@@ -4,6 +4,7 @@ import '../data/app_controller.dart';
 import '../data/session_items.dart';
 import '../domain/brand.dart';
 import '../domain/time_utils.dart';
+import 'admission_page.dart';
 import 'appearance_page.dart';
 import 'common.dart';
 import 'deadlines_page.dart';
@@ -13,6 +14,9 @@ import 'changes_page.dart';
 import 'focus_page.dart';
 import 'groups_pages.dart';
 import 'lesson_page.dart';
+import 'journal_page.dart';
+import 'class_page.dart';
+import 'roster_page.dart';
 import 'mock_page.dart';
 import 'motion.dart';
 import 'note_editor.dart';
@@ -33,6 +37,8 @@ import 'results_page.dart';
 import 'session_page.dart';
 import 'share_sheet.dart';
 import 'page_types.dart';
+import 'pay_page.dart';
+import 'plan_page.dart';
 import 'stage3_pages.dart';
 import 'subjects_page.dart';
 import 'theme_page.dart';
@@ -76,7 +82,6 @@ final Map<String, PageBuilder> pageBuilders = {
   'about': (c, p) => const AboutPage(),
   'settings': (c, p) => const SettingsPage(),
   'appearance': (c, p) => const AppearancePage(),
-  'appearance-more': (c, p) => const AppearanceMorePage(),
   'appearance-theme': (c, p) => const ThemePage(),
   'lesson-colors': (c, p) => const LessonColorsPage(),
   'notification-settings': (c, p) => const NotificationSettingsPage(),
@@ -101,6 +106,18 @@ final Map<String, PageBuilder> pageBuilders = {
   'year': (c, p) => const YearPage(),
   'results': (c, p) => const ResultsPage(),
   'subjects': (c, p) => const SubjectsPage(),
+  'plan': (c, p) => PlanPage(group: _p(p, 'group')),
+  'journal': (c, p) => const JournalPage(),
+  'class': (c, p) => ClassPage(subject: _p(p, 'subject'), group: _p(p, 'group'), tab: int.tryParse(_p(p, 'tab')) ?? 0, day: _p(p, 'day')),
+  'roster': (c, p) => RosterPage(group: _p(p, 'group')),
+  'pay': (c, p) => PayPage(study: p['for'] == 'study'),
+  'admission': (c, p) => const AdmissionPage(),
+  'directions': (c, p) => const DirectionsPage(),
+  'apply': (c, p) => const ApplyPage(),
+  'admission-events': (c, p) => const AdmissionEventsPage(),
+  'admission-contacts': (c, p) => const AdmissionContactsPage(),
+  'first-week': (c, p) => const FirstWeekPage(),
+  'parents': (c, p) => const ParentsPage(),
   'subject': (c, p) => SubjectPage(name: _p(p, 'name')),
   'compare': (c, p) => ComparePage(left: p['left'], right: p['right']),
   'own-lessons': (c, p) => const OwnLessonsPage(),

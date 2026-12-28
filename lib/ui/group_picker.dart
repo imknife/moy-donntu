@@ -40,8 +40,8 @@ class GroupPickerPage extends StatelessWidget {
   }
 }
 
-Future<void> showGroupSheet(BuildContext context, AppController controller) =>
-    showAppSheet<void>(context, title: 'Расписание', tall: true, scrollable: false, builder: (_) => SchedulePickerBody(controller: controller, sheet: true));
+Future<void> showGroupSheet(BuildContext context, AppController controller, {bool teachers = false}) =>
+    showAppSheet<void>(context, title: 'Расписание', tall: true, scrollable: false, builder: (_) => SchedulePickerBody(controller: controller, sheet: true, teachers: teachers));
 
 class GroupPickerBody extends StatefulWidget {
   const GroupPickerBody({super.key, required this.controller, this.onChosen, this.sheet = false});

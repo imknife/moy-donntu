@@ -5,6 +5,9 @@ import 'background.dart';
 import 'package:flutter/foundation.dart';
 
 import 'api.dart';
+import '../domain/models.dart';
+import '../domain/study_plan.dart';
+import 'loader.dart';
 import 'offline.dart';
 import 'records.dart';
 import 'seed_store.dart';
@@ -41,6 +44,11 @@ class Resource<T> extends ValueNotifier<ResourceState<T>> {
 
   Future<void> refresh() => _running ??= Future<void>.microtask(() => _hub._run(this)).whenComplete(() => _running = null);
 }
+
+Future<SubjectTeachers> _subjectTeachers(List<String> texts, Uint8List? session) => runInBackground(() {
+      final book = sessionBookFrom(session);
+      return subjectTeachersOf([for (final t in texts) book.apply(GroupPackage.fromJson(jsonDecode(t) as Map<String, dynamic>))]);
+    });
 
 class ResourceHub {
   ResourceHub({required this.api, required this.records, required this.seed});
@@ -142,6 +150,8 @@ class ResourceHub {
     final answer = await offlineAnswer(spec.path, await _packageTexts(), session: seed.bytes.session);
     return answer as T?;
   }
+
+  Future<SubjectTeachers> subjectTeachers() async => _subjectTeachers(await _packageTexts(), seed.bytes.session);
 
   Future<List<String>> _packageTexts() async {
     final texts = await seed.packageTexts();

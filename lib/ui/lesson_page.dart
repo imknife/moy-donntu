@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/app_controller.dart';
 import '../data/specs.dart';
 import '../data/schedule_model.dart';
+import '../domain/campus_places.dart';
 import '../domain/attendance.dart';
 import '../domain/models.dart';
 import '../domain/notes.dart';
@@ -165,7 +166,7 @@ class _Body extends StatelessWidget {
                       Expanded(
                         child: _InfoCell(
                           title: roomText,
-                          detail: room?.building != null ? 'корпус ${room!.building}${room.floor != null && room.floor != 0 ? ' · ${room.floor} этаж' : ''}' : null,
+                          detail: room?.building != null ? 'корпус ${room!.building}${(floorOf(room.label) ?? 0) > 0 ? ' · ${floorOf(room.label)} этаж' : ''}' : null,
                           onTap: room == null ? null : () => context.open('room', {'room': room.label, 'date': ymd(date), if (group.isNotEmpty) 'group': group}),
                         ),
                       ),
@@ -209,6 +210,13 @@ class _Body extends StatelessWidget {
           const SizedBox(height: 12),
           RowsCard(children: [MenuRow(icon: 'lecture', title: 'Всё по предмету', onTap: () => context.open('subject', {'name': lesson.subject}))]),
         ],
+        if (lesson != null && _teaches(lesson)) ...[
+          const SizedBox(height: 12),
+          RowsCard(children: [
+            for (final g in {if (lesson.stream.isEmpty) group else for (final s in lesson.stream) s.code})
+              MenuRow(icon: 'checklist', title: 'Журнал $g', onTap: () => context.open('class', {'subject': lesson.subject, 'group': g, 'tab': attendanceKinds.contains(lesson.kind) ? '1' : '2', 'day': '${ymd(date)}#${item?.num ?? 0}'})),
+          ]),
+        ],
         if (lesson != null && lesson.stream.isNotEmpty) ...[
           const SectionLabel('Группы потока'),
           SurfaceCard(
@@ -222,6 +230,11 @@ class _Body extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  bool _teaches(Lesson lesson) {
+    final name = controller.store.prefs.value.activeTeacher;
+    return name.isNotEmpty && lesson.teachers.any((t) => t.name == name);
   }
 
   List<Widget> _notes(BuildContext context, DayLesson it, {required bool over}) {
@@ -243,7 +256,7 @@ class _Body extends StatelessWidget {
         if (_countsAttendance(it)) ('Посещение', 'check', () => showMarkSheet(context, date: date, lesson: it)),
         ('Файлы', 'file', () => context.open('materials', {'key': it.key, 'subject': it.lesson.subject})),
         if (controller.native.available && !over && !date.isBefore(controller.clock.value.today)) ('Напомнить', 'bell', () => showReminderSheet(context, date: date, lesson: it)),
-        if (controller.features.value.campus && buildingOf(it.lesson) != null) ('Корпус', 'campus', () => context.open('campus', _campusParams(it))),
+        if (anyBuilding(buildingOf(it.lesson)) != null) ('Корпус', 'campus', () => context.open('campus', _campusParams(it))),
       ]),
       ValueListenableBuilder<List<Deadline>>(
         valueListenable: store.deadlines,
@@ -309,9 +322,9 @@ class _Body extends StatelessWidget {
   }
 
   Map<String, String> _campusParams(DayLesson it) {
-    final building = buildingOf(it.lesson);
-    final before = model.items(date).where((x) => x.bell.startMinutes < it.bell.startMinutes).toList().reversed.map((x) => buildingOf(x.lesson)).firstWhere((b) => b != null, orElse: () => null);
-    return {'building': '$building', 'to': '$building', if (before != null) 'from': '$before'};
+    final before = model.items(date).where((x) => x.bell.startMinutes < it.bell.startMinutes).toList().reversed.map((x) => spotOf(x.lesson)).firstWhere((s) => s != null, orElse: () => null);
+    final to = spotOf(it.lesson)!;
+    return {'to': to.room ?? to.building, if (before != null) 'from': before.room ?? before.building};
   }
 
   void _edit(BuildContext context, DayLesson it, Note? note) {

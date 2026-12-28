@@ -70,7 +70,7 @@ void main() {
         ('subjects', '/subjects'),
         ('deadlines', '/deadlines'),
         ('room', '/room?room=11.243&date=2027-01-13'),
-        ('appearance', '/appearance-more'),
+        ('appearance', '/appearance'),
         ('notify', '/notification-settings'),
         ('badges', '/badges'),
         ('own', '/own-lessons'),

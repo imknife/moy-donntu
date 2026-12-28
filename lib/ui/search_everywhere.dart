@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/schedule_model.dart';
 import '../data/specs.dart';
 import '../data/store.dart';
-import '../domain/brand.dart';
+import '../domain/campus_places.dart';
 import '../domain/collate.dart';
 import '../domain/directory.dart';
 import '../domain/time_utils.dart';
@@ -47,11 +47,12 @@ class EverywhereHits extends StatelessWidget {
       builder: (context, _) {
         final teachersState = app.hub.watch(teachersSpec(), refresh: false).value;
         final roomsState = app.hub.watch(roomsSpec(), refresh: false).value;
-        final found = bestMatches([for (final s in services) if (serviceVisible(s.route, app.features.value)) s], query, (s) => s.name);
+        final found = bestMatches(servicesOf(app), query, (s) => s.name);
         final subjects = bestMatches(modelSubjects(app.model.value), query, (s) => s);
         final teachers = bestMatches(teachersState.data ?? const <TeacherHit>[], query, (t) => '${fullTeacherName(t.name, app.names)} ${t.name}', limit: 8);
         final groups = bestMatches(app.groups.value, query, (g) => g.code, limit: 8);
         final rooms = bestMatches(roomsState.data?.free ?? const <FreeRoom>[], query, (r) => r.label, limit: 8);
+        final places = RegExp(r'^\d').hasMatch(query.trim()) ? const <PlaceHit>[] : searchPlaces(query, limit: 6).where((p) => p.route == null).toList();
         final notes = bestMatches(app.store.notes.value, query, (n) => '${n.title} ${n.text}');
         final deadlines = bestMatches(app.store.deadlines.value, query, (d) => '${d.title} ${d.details}');
         final tickets = bestMatches(app.store.topics.value, query, (t) => '${t.title} ${t.answer}');
@@ -61,6 +62,7 @@ class EverywhereHits extends StatelessWidget {
           ('Группы', [for (final g in groups) MenuRow(icon: 'people', title: g.code, onTap: () => onOpen(RecentSearch(g.code, 'group', {'group': g.code})))]),
           ('Преподаватели', [for (final t in teachers) MenuRow(icon: 'teacher', title: fullTeacherName(t.name, app.names), onTap: () => onOpen(RecentSearch(t.name, 'teacher', {'name': t.name})))]),
           ('Аудитории', [for (final r in rooms) MenuRow(icon: 'room', title: 'Аудитория ${r.label}', onTap: () => onOpen(RecentSearch('Аудитория ${r.label}', 'room', {'room': r.label, 'date': date})))]),
+          ('Кафедры и службы', [for (final p in places) MenuRow(icon: p.icon, title: p.title, detail: p.detail, onTap: () => context.open('campus', {'building': p.spot.room ?? p.spot.building}))]),
           ('Билеты', [for (final t in tickets) MenuRow(icon: 'cards', title: t.title, detail: t.subject, onTap: () => context.open('ticket', {'subject': t.subject, 'id': t.id}))]),
           ('Дедлайны', [for (final d in deadlines) MenuRow(icon: 'deadline', title: d.title, onTap: () => context.open('deadlines'))]),
           ('Заметки', [for (final n in notes) MenuRow(icon: 'note', title: n.title.isNotEmpty ? n.title : n.text.split('\n').first, onTap: () => context.open('note', {'id': n.id}))]),

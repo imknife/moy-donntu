@@ -7,13 +7,13 @@ import 'package:flutter/services.dart';
 
 abstract final class Motion {
   static const Duration press = Duration(milliseconds: 80);
-  static const Duration release = Duration(milliseconds: 220);
+  static const Duration release = Duration(milliseconds: 160);
   static const Duration fade = Duration(milliseconds: 140);
-  static const Duration move = Duration(milliseconds: 220);
-  static const Duration page = Duration(milliseconds: 320);
+  static const Duration move = Duration(milliseconds: 200);
+  static const Duration page = Duration(milliseconds: 240);
   static const Curve enter = Cubic(0.23, 1, 0.32, 1);
   static const Curve soft = Curves.easeOutCubic;
-  static final SpringDescription plate = SpringDescription.withDampingRatio(mass: 1, stiffness: 700, ratio: 0.9);
+  static final SpringDescription plate = SpringDescription.withDampingRatio(mass: 1, stiffness: 620, ratio: 1);
   static final SpringDescription surface = SpringDescription.withDampingRatio(mass: 1, stiffness: 700);
   static const Tolerance rest = Tolerance(distance: 0.001, velocity: 0.03);
 
@@ -81,7 +81,8 @@ class SpringController extends AnimationController {
   TickerFuture reverse({double? from}) => _go(lowerBound, from) ?? animateBack(lowerBound, duration: Duration.zero);
 }
 
-const double _underShift = 0.25;
+const double _underShift = 0.12;
+const double _enterShift = 0.05;
 const double _backEdge = 24;
 
 class QuietRoute<T> extends PageRoute<T> {
@@ -152,17 +153,33 @@ class QuietRoute<T> extends PageRoute<T> {
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) => _UnderPage(
         cover: secondaryAnimation,
-        child: SlideTransition(
-          position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(animation),
-          child: CustomPaint(
-            foregroundPainter: _EdgeShadow(animation),
-            child: _BackEdge(route: this, child: child),
-          ),
-        ),
+        child: _OverPage(route: this, shown: animation, child: _BackEdge(route: this, child: child)),
       );
 }
 
 Route<T> quietRoute<T>(BuildContext context, WidgetBuilder builder) => QuietRoute<T>(builder: builder);
+
+bool _dragging(BuildContext context) => Navigator.maybeOf(context)?.userGestureInProgress ?? false;
+
+class _OverPage extends StatelessWidget {
+  const _OverPage({required this.route, required this.shown, required this.child});
+  final QuietRoute<dynamic> route;
+  final Animation<double> shown;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: shown,
+        builder: (context, child) {
+          final dragged = route.popGestureInProgress;
+          return FractionalTranslation(
+            translation: Offset((1 - shown.value) * (dragged ? 1 : _enterShift), 0),
+            child: Opacity(opacity: dragged ? 1 : (shown.value * 1.4).clamp(0.0, 1.0), child: child),
+          );
+        },
+        child: CustomPaint(foregroundPainter: _EdgeShadow(shown, () => route.popGestureInProgress), child: child),
+      );
+}
 
 class _UnderPage extends StatelessWidget {
   const _UnderPage({required this.cover, required this.child});
@@ -170,19 +187,21 @@ class _UnderPage extends StatelessWidget {
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) => SlideTransition(
-        position: Tween(begin: Offset.zero, end: const Offset(-_underShift, 0)).animate(cover),
-        child: CustomPaint(foregroundPainter: _Shade(cover), child: child),
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: cover,
+        builder: (context, child) => FractionalTranslation(translation: Offset(_dragging(context) ? -_underShift * cover.value : 0, 0), child: child),
+        child: CustomPaint(foregroundPainter: _Shade(cover, () => context.mounted && _dragging(context)), child: child),
       );
 }
 
 class _Shade extends CustomPainter {
-  _Shade(this.cover) : super(repaint: cover);
+  _Shade(this.cover, this.dragged) : super(repaint: cover);
   final Animation<double> cover;
+  final bool Function() dragged;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (cover.value > 0) canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black.withValues(alpha: 0.12 * cover.value));
+    if (cover.value > 0 && dragged()) canvas.drawRect(Offset.zero & size, Paint()..color = Colors.black.withValues(alpha: 0.12 * cover.value));
   }
 
   @override
@@ -193,12 +212,13 @@ class _Shade extends CustomPainter {
 }
 
 class _EdgeShadow extends CustomPainter {
-  _EdgeShadow(this.shown) : super(repaint: shown);
+  _EdgeShadow(this.shown, this.dragged) : super(repaint: shown);
   final Animation<double> shown;
+  final bool Function() dragged;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (shown.value >= 1 || shown.value <= 0) return;
+    if (shown.value >= 1 || shown.value <= 0 || !dragged()) return;
     final rect = Rect.fromLTWH(-10, 0, 10, size.height);
     canvas.drawRect(rect, Paint()..shader = LinearGradient(colors: [Colors.black.withValues(alpha: 0), Colors.black.withValues(alpha: 0.12)]).createShader(rect));
   }
@@ -531,7 +551,7 @@ class LiveBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: context.motionEnabled ? 0.0 : value, end: value.clamp(0.0, 1.0)),
+        tween: Tween(end: value.clamp(0.0, 1.0)),
         duration: context.moving(Motion.page),
         curve: Motion.enter,
         builder: (context, shown, _) => Semantics(

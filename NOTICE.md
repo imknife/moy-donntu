@@ -8,6 +8,8 @@
 | Значки Lucide (`lucide_icons_flutter`) | ISC; часть значков восходит к Feather (MIT, Cole Bemis) | `assets/fonts/LucideSubset.ttf` |
 | Пакеты Flutter и pub.dev | свои лицензии у каждого пакета | подключаются через `pubspec.yaml` |
 | Снимок расписания, зачёты, экзамены и список преподавателей | данные из расписаний университета и факультета; права на данные остаются у их владельцев | `assets/seed/`, `tool/credits_2026.json` |
+| Контуры зданий и улиц | © участники OpenStreetMap, [ODbL 1.0](https://www.openstreetmap.org/copyright) | `lib/domain/campus_map_data.dart` |
+| Назначение кабинетов, кафедры, учебные планы, условия приёма | открытые разделы сайта donntu.ru; права у университета | `lib/domain/`, `assets/seed/plans.json` |
 
 ## Шрифт
 

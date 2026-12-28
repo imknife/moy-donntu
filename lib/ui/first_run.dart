@@ -23,6 +23,16 @@ class FirstRunPage extends StatelessWidget {
             const ScreenTitle('Выберите группу'),
             const SizedBox(height: 8),
             Expanded(child: SchedulePickerBody(controller: controller, onChosen: () => controller.store.setPrefs((p) => p.copyWith(onboarded: true)))),
+            Row(children: [
+              for (final (label, page) in const [('Поступающим', '/admission'), ('Родителям', '/parents')])
+                Expanded(
+                  child: Tap(
+                    label: label,
+                    onTap: () => Navigator.of(context).pushNamed(page),
+                    child: SizedBox(height: 48, child: Center(child: Text(label.cased, style: T.subject.copyWith(color: c.link)))),
+                  ),
+                ),
+            ]),
             Tap(
               label: 'Войти через кабинет',
               onTap: () => Navigator.of(context).pushNamed('/login'),

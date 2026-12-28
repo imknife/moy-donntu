@@ -12,38 +12,43 @@ import 'art.dart';
 import 'fox.dart';
 import 'fox_actor.dart';
 import 'medal.dart';
+import 'season_sky.dart' show paintFir;
 import 'theme.dart';
 
-class YearTone {
-  const YearTone(this.back, this.band, this.accent, this.ink);
-  final Color back;
-  final Color band;
-  final Color accent;
-  final Color ink;
+const yearInk = Color(0xFFF6F2E9);
+const yearAccent = Color(0xFFFFDDA6);
+const yearSnowInk = Color(0xFF0C142B);
+const _warm = Color(0xFFFFCF87);
 
-  static YearTone lerp(YearTone a, YearTone b, double t) => YearTone(Color.lerp(a.back, b.back, t)!, Color.lerp(a.band, b.band, t)!, Color.lerp(a.accent, b.accent, t)!, Color.lerp(a.ink, b.ink, t)!);
+class YearTone {
+  const YearTone(this.top, this.low, this.far, this.near, this.fir, this.snow);
+  final Color top;
+  final Color low;
+  final Color far;
+  final Color near;
+  final Color fir;
+  final Color snow;
+
+  Color behind(double part) => Color.lerp(top, low, part)!;
+
+  static YearTone lerp(YearTone a, YearTone b, double t) => YearTone(Color.lerp(a.top, b.top, t)!, Color.lerp(a.low, b.low, t)!, Color.lerp(a.far, b.far, t)!, Color.lerp(a.near, b.near, t)!, Color.lerp(a.fir, b.fir, t)!, Color.lerp(a.snow, b.snow, t)!);
 }
 
-const _inkLight = Color(0xFF1B2230);
-const _inkDark = Color(0xFFF4F1EA);
-
-const yearTonesLight = [
-  YearTone(Color(0xFFE4F0FC), Color(0xFFBBD9F5), Color(0xFF0C4E8F), _inkLight),
-  YearTone(Color(0xFFFFF0DC), Color(0xFFFAD9AE), Color(0xFF8C3D06), _inkLight),
-  YearTone(Color(0xFFE2F5EA), Color(0xFFB4E2C9), Color(0xFF0D5C43), _inkLight),
-  YearTone(Color(0xFFF1ECFF), Color(0xFFD5CAFB), Color(0xFF4A30B0), _inkLight),
-  YearTone(Color(0xFFFDEAF0), Color(0xFFF7C8D7), Color(0xFF9C1846), _inkLight),
+const _evening = <(double, YearTone)>[
+  (0, YearTone(Color(0xFF1B2750), Color(0xFF5E4F7E), Color(0xFF3E4273), Color(0xFF28305C), Color(0xFF1A2147), Color(0xFF9AA8D0))),
+  (0.3, YearTone(Color(0xFF0E1734), Color(0xFF2C3F71), Color(0xFF24345F), Color(0xFF182449), Color(0xFF0F1836), Color(0xFF8497C4))),
+  (0.75, YearTone(Color(0xFF0A1129), Color(0xFF22355F), Color(0xFF1C2B52), Color(0xFF131D3E), Color(0xFF0C142D), Color(0xFF7F92C0))),
+  (1, YearTone(Color(0xFF23345F), Color(0xFF9A6A78), Color(0xFF5B4F78), Color(0xFF323862), Color(0xFF20274B), Color(0xFFB4ABC9))),
 ];
 
-const yearTonesDark = [
-  YearTone(Color(0xFF12233A), Color(0xFF1E3D5F), Color(0xFF8FCBFF), _inkDark),
-  YearTone(Color(0xFF2B1E13), Color(0xFF4A321D), Color(0xFFFFC583), _inkDark),
-  YearTone(Color(0xFF10291F), Color(0xFF1C4837), Color(0xFF82E3BA), _inkDark),
-  YearTone(Color(0xFF211B40), Color(0xFF372E63), Color(0xFFC6B8FF), _inkDark),
-  YearTone(Color(0xFF321625), Color(0xFF54263F), Color(0xFFFFAECA), _inkDark),
-];
-
-YearTone yearTone(int index, bool dark) => (dark ? yearTonesDark : yearTonesLight)[index % yearTonesLight.length];
+YearTone yearTone(double at) {
+  for (var i = 1; i < _evening.length; i++) {
+    final (from, a) = _evening[i - 1];
+    final (to, b) = _evening[i];
+    if (at <= to) return YearTone.lerp(a, b, ((at - from) / (to - from)).clamp(0.0, 1.0));
+  }
+  return _evening.last.$2;
+}
 
 enum YearScene { intro, pairs, hours, busiest, subjects, place, grades, tickets, focus, deadlines, badges, type, wish, share }
 
@@ -57,6 +62,8 @@ class YearPageData {
   final List<int> bars;
   final List<Badge> badges;
   final String art;
+
+  bool get counts => const {YearScene.pairs, YearScene.hours, YearScene.tickets, YearScene.focus, YearScene.deadlines}.contains(scene);
 
   String get spoken => [title, figure, ...names, ...lines].where((s) => s.isNotEmpty).join('. ');
 }
@@ -108,342 +115,291 @@ String _topDay(List<int> days) {
   return dayNames[best + 1].toLowerCase();
 }
 
-class _Glyph {
-  _Glyph(this.text, this.x, this.base);
-  final TextPainter text;
-  final double x;
-  final double base;
-}
-
 TextPainter _type(String text, TextStyle style, double width, {int lines = 1, TextAlign align = TextAlign.left}) => TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, maxLines: lines, ellipsis: '…', textAlign: align)..layout(maxWidth: width);
 
-double _drop(double t) {
-  if (t <= 0) return 1;
-  if (t < 0.36) return 1 - pow(t / 0.36, 2).toDouble();
-  if (t < 0.62) return 0.09 * sin(pi * (t - 0.36) / 0.26);
-  return 0;
-}
-
-double _pop(double t) => t <= 0 ? 0 : (t >= 0.5 ? 1 : Curves.easeOutBack.transform(t / 0.5));
-
-const _capHeight = 0.7;
+double yearRise(double t) => Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
 
 class YearSet {
-  YearSet({required this.page, required this.tone, required this.size, required this.ground, required this.room, required this.unit, required this.pal}) {
-    _build();
+  YearSet({required this.page, required this.size, required this.ground, required this.unit, required this.pal}) {
+    if (page.scene == YearScene.busiest) _buildBars();
   }
   final YearPageData page;
-  final YearTone tone;
   final Size size;
   final double ground;
-  final double room;
   final double unit;
   final Pal pal;
-  final List<_Glyph> _glyphs = [];
-  final List<Rect> _blocks = [];
+  final List<Rect> _bars = [];
   final List<TextPainter> _marks = [];
   final List<TextPainter> _days = [];
-  double _cap = 0;
   double age = 0;
-  double struck = -1;
 
-  double get ledge => 12 * unit;
+  double get stage =>
+      unit *
+      switch (page.scene) {
+        YearScene.busiest => 262,
+        YearScene.place => 246,
+        YearScene.badges => 330,
+        YearScene.type => 270,
+        _ => 150,
+      };
 
-  void _build() {
-    final w = size.width;
-    if (page.figure.isNotEmpty && page.scene != YearScene.place) {
-      final wide = page.scene == YearScene.hours ? w - 170 * unit : w * 0.86;
-      TextStyle style(double s) => T.display.copyWith(fontSize: s, height: 1, letterSpacing: 0, color: tone.accent, fontFeatures: const []);
-      final probe = _type(page.figure, style(100), double.infinity).width;
-      final fs = min(min(290 * unit, (room - foxTop * foxScale * 0.98) / _capHeight), wide / probe * 100);
-      _cap = fs * _capHeight;
-      var total = 0.0;
-      final parts = [for (final ch in page.figure.split('')) _type(ch, style(fs), double.infinity)];
-      final widths = [for (final p in parts) p.width];
-      total = widths.fold(0, (a, b) => a + b);
-      var x = page.scene == YearScene.hours ? w - 26 * unit - total : (w - total) / 2;
-      for (final p in parts) {
-        _glyphs.add(_Glyph(p, x + p.width / 2, p.computeDistanceToActualBaseline(TextBaseline.alphabetic)));
-        x += p.width;
-      }
-    }
-    if (page.bars.isNotEmpty) {
-      final podium = page.scene == YearScene.subjects;
-      final top = page.bars.reduce(max);
-      final high = min(room - foxTop * foxScale * 1.02 - ledge, 250 * unit);
-      final order = podium ? [1, 0, 2] : [for (var i = 0; i < 7; i++) if (page.bars[i] > 0) i];
-      final used = [for (final i in order) if (i < page.bars.length) i];
-      final gap = (podium ? 8 : 6) * unit;
-      final wide = min(w - 32 * unit, (podium ? 330 : 380) * unit);
-      final step = (wide + gap) / used.length;
-      final left = (w - wide) / 2;
-      for (final (k, i) in used.indexed) {
-        final share = page.bars[i] / top;
-        final h = podium ? high * (0.4 + 0.6 * share) * (i == 0 ? 1 : 0.86) : max(6 * unit, high * share);
-        _blocks.add(Rect.fromLTWH(left + k * step, -h, step - gap, h));
-        final onBar = podium || h > 40 * unit;
-        _marks.add(_type(podium ? '${i + 1}' : '${page.bars[i]}', T.heading.copyWith(fontSize: (podium ? 34 : 21) * unit, height: 1.1, color: onBar ? tone.back : tone.accent), step));
-        _days.add(_type(podium ? '' : dayShort[i + 1], T.captionSemi.copyWith(fontSize: 13 * unit, color: tone.ink), step));
-      }
+  double get foxScale => 1.5 * unit;
+
+  void _buildBars() {
+    final top = page.bars.reduce(max);
+    final used = [for (var i = 0; i < 7; i++) if (page.bars[i] > 0) i];
+    final left = size.width * 0.33, right = size.width - 20;
+    final step = (right - left + 10 * unit) / used.length;
+    for (final (k, i) in used.indexed) {
+      final strong = page.bars[i] == top;
+      _bars.add(Rect.fromLTWH(left + k * step, 0, step - 10 * unit, max(8 * unit, 196 * unit * page.bars[i] / top)));
+      _marks.add(_type('${page.bars[i]}', T.heading.copyWith(fontSize: 15 * unit, height: 1.2, fontWeight: strong ? FontWeight.w700 : FontWeight.w500, color: strong ? yearAccent : yearInk), step));
+      _days.add(_type(dayShort[i + 1], T.captionSemi.copyWith(fontSize: 13 * unit, color: yearSnowInk), step));
     }
   }
 
-  double get foxScale => 2.2 * unit;
-
-  Rect get _door {
-    final h = min(room - 24 * unit, 270 * unit);
-    return Rect.fromLTWH(size.width * 0.5 - 6 * unit, -h, h * 0.62, h);
-  }
-
-  double get _reach => foxCenter * foxScale;
-
-  int get _tall {
-    if (page.scene == YearScene.subjects) return _blocks.length > 1 ? 1 : 0;
-    var best = 0;
-    for (var i = 1; i < _blocks.length; i++) {
-      if (_blocks[i].height > _blocks[best].height) best = i;
-    }
-    return best;
-  }
-
-  double topAt(int i) => _glyphs.isEmpty ? 0 : _cap + ledge - 3 * unit;
-
-  double glyphX(int i) => _glyphs[i.clamp(0, _glyphs.length - 1)].x;
-
-  double get start => switch (page.scene) {
-        YearScene.hours => _reach * 0.9,
-        YearScene.place => size.width * 0.27,
-        YearScene.type || YearScene.grades || YearScene.wish => size.width * 0.26,
-        _ => size.width * 0.2,
+  double get foxX => switch (page.scene) {
+        YearScene.hours || YearScene.badges => size.width * 0.5,
+        YearScene.busiest => size.width * 0.17,
+        YearScene.share => size.width + 90 * unit,
+        _ => size.width * 0.24,
       };
 
-  ({double x, double y, FoxMode mode, bool right}) get rest => switch (page.scene) {
-        YearScene.intro => (x: glyphX(_glyphs.length - 2), y: topAt(0), mode: FoxMode.wave, right: true),
-        YearScene.pairs => (x: glyphX(_glyphs.length - 1), y: topAt(0), mode: FoxMode.sit, right: true),
-        YearScene.hours => (x: start, y: 0, mode: FoxMode.sit, right: true),
-        YearScene.busiest || YearScene.subjects => (x: _blocks[_tall].center.dx, y: _blocks[_tall].height + ledge - 3 * unit, mode: FoxMode.sit, right: true),
-        YearScene.place => (x: size.width * 0.27, y: 0, mode: FoxMode.wave, right: true),
-        YearScene.grades => (x: glyphX(_glyphs.length - 1), y: topAt(0), mode: FoxMode.sit, right: true),
-        YearScene.tickets || YearScene.focus => (x: glyphX(_glyphs.length ~/ 2), y: topAt(0), mode: FoxMode.read, right: true),
-        YearScene.deadlines => (x: glyphX(0), y: topAt(0), mode: FoxMode.sit, right: true),
-        YearScene.badges => (x: size.width * 0.5, y: 0, mode: FoxMode.watch, right: true),
-        YearScene.type => (x: size.width * 0.3, y: 0, mode: _typeMode, right: true),
-        YearScene.wish => (x: glyphX(1), y: topAt(0), mode: FoxMode.wave, right: true),
-        YearScene.share => (x: size.width + _reach * 2.4, y: 0, mode: FoxMode.sit, right: true),
+  FoxMode get foxMode => switch (page.scene) {
+        YearScene.hours => FoxMode.sleep,
+        YearScene.subjects || YearScene.tickets || YearScene.focus => FoxMode.read,
+        YearScene.place || YearScene.badges => FoxMode.watch,
+        YearScene.type => switch (page.art) {
+            'cards' || 'quill' => FoxMode.read,
+            'cocoa' => FoxMode.sleep,
+            'comet' || 'compass' => FoxMode.watch,
+            _ => FoxMode.sit,
+          },
+        _ => FoxMode.sit,
       };
 
-  FoxMode get _typeMode => switch (page.art) {
-        'cards' || 'quill' => FoxMode.read,
-        'cocoa' => FoxMode.sleep,
-        'comet' || 'compass' => FoxMode.watch,
-        _ => FoxMode.wave,
-      };
+  bool get greets => page.scene == YearScene.intro || page.scene == YearScene.grades || page.scene == YearScene.deadlines || page.scene == YearScene.wish;
 
-  List<FoxTask> script(double left) {
-    void hit() => struck = age;
-    double at(double x) => left + x;
-    FoxLeap onGlyph(int i) => FoxLeap(at(glyphX(i)), topAt(i), landed: hit);
-    final last = _glyphs.length - 1;
-    return switch (page.scene) {
-      YearScene.intro => [onGlyph(0), if (last > 0) onGlyph(1), if (last > 1) FoxGo(at(glyphX(last - 1))), const FoxDo(FoxMode.wave, 9)],
-      YearScene.pairs => [const FoxDo(FoxMode.watch, 0.7), onGlyph(0), if (last > 0) FoxGo(at(glyphX(last)))],
-      YearScene.hours => [FoxGo(at(rest.x), push: true), const FoxDo(FoxMode.sit, 0.7), const FoxDo(FoxMode.sleep, 9)],
-      YearScene.busiest => [
-          for (var i = 0; i <= _tall; i++)
-            if (i == _tall || (_blocks[i].center.dx > start && i.isEven)) FoxLeap(at(_blocks[i].center.dx), _blocks[i].height + ledge - 3 * unit, landed: hit),
-          const FoxDo(FoxMode.wave, 1.6),
-        ],
-      YearScene.subjects => [
-          FoxLeap(at(_blocks.first.center.dx), _blocks.first.height + ledge - 3 * unit, landed: hit),
-          if (_tall > 0) FoxLeap(at(_blocks[_tall].center.dx), _blocks[_tall].height + ledge - 3 * unit, landed: hit),
-          const FoxHop(high: 12),
-          const FoxDo(FoxMode.wave, 1.6),
-        ],
-      YearScene.place => [const FoxDo(FoxMode.watch, 1.3), const FoxDo(FoxMode.wave, 1.8), const FoxDo(FoxMode.sit, 9)],
-      YearScene.grades => [onGlyph(0), if (last > 0) onGlyph(last), const FoxHop(high: 18), const FoxDo(FoxMode.wave, 1.4)],
-      YearScene.tickets || YearScene.focus => [onGlyph(_glyphs.length ~/ 2), const FoxDo(FoxMode.read, 9)],
-      YearScene.deadlines => [onGlyph(0), if (last > 0) onGlyph(last), if (last > 0) onGlyph(0), const FoxDo(FoxMode.wave, 1.6)],
-      YearScene.badges => [FoxGo(at(rest.x)), FoxHop(high: 20), const FoxDo(FoxMode.watch, 9)],
-      YearScene.type => [FoxGo(at(rest.x)), if (_typeMode != FoxMode.sleep) const FoxHop(high: 14), FoxDo(_typeMode, 9)],
-      YearScene.wish => [onGlyph(0), if (last > 0) onGlyph(1), const FoxDo(FoxMode.wave, 2.4), const FoxHop(high: 16), const FoxDo(FoxMode.wave, 9)],
-      YearScene.share => const [],
+  void paint(Canvas canvas, YearTone tone, double alpha, {bool still = false}) {
+    if (alpha <= 0) return;
+    final t = still ? 99.0 : age - 0.4;
+    final paint = switch (page.scene) {
+      YearScene.busiest => () => _paintBars(canvas, tone, t),
+      YearScene.place => () => _paintDoor(canvas, tone, t),
+      YearScene.badges => () => _paintMedals(canvas, t),
+      YearScene.type => () => _paintType(canvas, t),
+      YearScene.wish => () => _paintFire(canvas, t),
+      _ => null,
     };
-  }
-
-  double _press(double x, FoxActor fox, double left) {
-    if (fox.y < ledge) return 0;
-    final d = (fox.x - left - x) / (34 * unit);
-    final since = struck < 0 ? 9.0 : age - struck;
-    final shake = since < 0.7 ? 11 * exp(-since * 6) * cos(since * 20) : 0;
-    return (3.4 + shake) * unit * exp(-d * d) * (fox.mode == FoxMode.jump && since > 0.25 ? 0 : 1);
-  }
-
-  void paint(Canvas canvas, double left, FoxActor fox, {bool still = false}) {
-    final t = still ? 99.0 : age;
-    canvas.save();
-    canvas.translate(left, ground - ledge);
-    switch (page.scene) {
-      case YearScene.busiest || YearScene.subjects:
-        _paintBlocks(canvas, t, fox, left);
-      case YearScene.place:
-        _paintDoor(canvas, t);
-      case YearScene.badges:
-        _paintMedals(canvas, t);
-      case YearScene.type:
-        _paintType(canvas, t);
-      case YearScene.share:
-        break;
-      default:
-        if (page.scene == YearScene.wish) _paintFire(canvas, t);
-        _paintFigure(canvas, t, fox, left);
-        if (page.scene == YearScene.tickets || page.scene == YearScene.deadlines || page.scene == YearScene.focus) _paintBadgeArt(canvas, t);
-    }
-    canvas.restore();
-  }
-
-  void _paintFigure(Canvas canvas, double t, FoxActor fox, double left) {
-    final shove = page.scene == YearScene.hours ? size.width * 0.9 * (1 - Curves.easeOutCubic.transform((t / 1.5).clamp(0.0, 1.0))) : 0.0;
-    for (final (i, g) in _glyphs.indexed) {
-      final fall = page.scene == YearScene.hours ? 0.0 : _drop(t - 0.1 - i * 0.1);
-      if (fall >= 1) continue;
-      final press = _press(g.x, fox, left);
-      final squash = 1 - press / max(_cap, 1);
+    if (paint == null) return;
+    if (alpha < 1) {
+      canvas.saveLayer(Offset.zero & size, Paint()..color = Colors.black.withValues(alpha: alpha));
+    } else {
       canvas.save();
-      canvas.translate(g.x + shove, -fall * (ground + 40));
-      canvas.scale(1 + (1 - squash) * 0.4, squash);
-      g.text.paint(canvas, Offset(-g.text.width / 2, -g.base));
-      canvas.restore();
     }
-  }
-
-  void _paintBadgeArt(Canvas canvas, double t) {
-    final show = _pop(t - 1.4);
-    if (show <= 0) return;
-    final last = _glyphs.last;
-    final side = 62 * unit;
-    final x = min(size.width - side * 0.62, last.x + last.text.width / 2 + side * 0.2);
-    canvas.save();
-    canvas.translate(x, -side * 0.42);
-    canvas.rotate(-0.14 * (2 - show));
-    canvas.scale(show);
-    paintArt(canvas, switch (page.scene) { YearScene.tickets => 'cards', YearScene.focus => 'clock', _ => 'flag' }, Rect.fromCenter(center: Offset.zero, width: side, height: side));
+    canvas.translate(0, ground);
+    paint();
     canvas.restore();
   }
 
-  void _paintBlocks(Canvas canvas, double t, FoxActor fox, double left) {
-    final podium = page.scene == YearScene.subjects;
+  void _paintBars(Canvas canvas, YearTone tone, double t) {
+    final top = _bars.map((b) => b.height).reduce(max);
     final paint = Paint()..isAntiAlias = true;
-    for (final (i, b) in _blocks.indexed) {
-      final grow = Curves.easeOutBack.transform(((t - i * 0.07) / 0.5).clamp(0.0, 1.0));
-      final h = max(0.0, b.height * grow - _press(b.center.dx, fox, left));
-      if (h <= 0) continue;
-      final strong = i == _tall;
-      canvas.drawRRect(RRect.fromLTRBAndCorners(b.left, -h, b.right, 0, topLeft: Radius.circular(10 * unit), topRight: Radius.circular(10 * unit)), paint..color = strong ? tone.accent : Color.lerp(tone.accent, tone.back, 0.18)!);
-      final mark = _marks[i];
-      final inside = podium || b.height > 40 * unit;
-      mark.paint(canvas, Offset(b.center.dx - mark.width / 2, inside ? -h + 12 * unit : -h - mark.height - 2 * unit));
-      final day = _days[i];
-      day.paint(canvas, Offset(b.center.dx - day.width / 2, 20 * unit));
+    for (final (i, b) in _bars.indexed) {
+      final h = b.height * yearRise((t - i * 0.06) / 0.9);
+      if (h > 0) {
+        final strong = b.height == top;
+        canvas.drawRRect(RRect.fromLTRBAndCorners(b.left, -h, b.right, 2, topLeft: Radius.circular(8 * unit), topRight: Radius.circular(8 * unit)), paint..color = strong ? yearAccent : Color.lerp(tone.near, yearInk, 0.34)!);
+      }
+      _marks[i].paint(canvas, Offset(b.center.dx - _marks[i].width / 2, -h - 24 * unit));
+      _days[i].paint(canvas, Offset(b.center.dx - _days[i].width / 2, 14 * unit));
     }
   }
 
-  void _paintDoor(Canvas canvas, double t) {
-    final d = _door;
-    final open = Curves.easeInOut.transform(((t - 0.5) / 0.9).clamp(0.0, 1.0)) * 0.3;
+  void _paintDoor(Canvas canvas, YearTone tone, double t) {
+    final h = 214 * unit;
+    final d = Rect.fromLTWH(size.width * 0.52, -h, h * 0.6, h);
+    final open = 0.26 * yearRise((t - 0.2) / 1.1);
     final paint = Paint()..isAntiAlias = true;
-    canvas.drawRRect(RRect.fromRectAndCorners(d.inflate(9 * unit).intersect(Rect.fromLTRB(-999, -9999, 9999, 0)), topLeft: Radius.circular(12 * unit), topRight: Radius.circular(12 * unit)), paint..color = Color.lerp(tone.accent, const Color(0xFF000000), pal.dark ? 0.45 : 0.2)!);
-    canvas.drawRect(d, paint..color = const Color(0xFFFFD98A));
+    final light = Path()
+      ..moveTo(d.left, 0)
+      ..lineTo(d.left + d.width * open, 0)
+      ..lineTo(d.left - d.width * 0.1, 60 * unit)
+      ..lineTo(d.left - d.width * 0.95, 60 * unit)
+      ..close();
+    canvas.drawPath(light, paint..color = _warm.withValues(alpha: 0.5 * open / 0.26));
+    canvas.drawRRect(RRect.fromRectAndCorners(Rect.fromLTRB(d.left - 9 * unit, d.top - 9 * unit, d.right + 9 * unit, 1), topLeft: Radius.circular(10 * unit), topRight: Radius.circular(10 * unit)), paint..color = Color.lerp(tone.near, yearInk, 0.12)!);
+    canvas.drawRect(d, paint..color = _warm);
     canvas.save();
     canvas.translate(d.right, 0);
     canvas.scale(1 - open, 1);
     canvas.translate(-d.right, 0);
-    canvas.drawRect(d, paint..color = tone.accent);
-    final panel = Rect.fromLTRB(d.left + 16 * unit, d.top + d.height * 0.52, d.right - 16 * unit, -20 * unit);
-    canvas.drawRRect(RRect.fromRectAndRadius(panel, Radius.circular(6 * unit)), paint..color = Color.lerp(tone.accent, tone.back, 0.16)!);
-    final plate = Rect.fromLTWH(d.left + 12 * unit, d.top + d.height * 0.16, d.width - 24 * unit, 54 * unit);
-    canvas.drawRRect(RRect.fromRectAndRadius(plate, Radius.circular(8 * unit)), paint..color = pal.dark ? tone.back : const Color(0xFFFFFFFF));
-    final label = _type(page.figure, T.display.copyWith(fontSize: 34 * unit, height: 1, color: pal.dark ? tone.ink : tone.accent), double.infinity);
-    final k = min(1.0, (plate.width - 12 * unit) / label.width);
+    canvas.drawRect(d, paint..color = const Color(0xFF3A5490));
+    final panel = Paint()
+      ..isAntiAlias = true
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5 * unit
+      ..color = const Color(0xFF5B76B4);
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTRB(d.left + 16 * unit, d.top + h * 0.55, d.right - 16 * unit, -18 * unit), Radius.circular(5 * unit)), panel);
+    final plate = Rect.fromLTWH(d.left + 18 * unit, d.top + h * 0.18, d.width - 36 * unit, 40 * unit);
+    canvas.drawRRect(RRect.fromRectAndRadius(plate, Radius.circular(6 * unit)), paint..color = yearInk);
+    final label = _type(page.figure, T.display.copyWith(fontSize: 25 * unit, height: 1, color: yearSnowInk), double.infinity);
+    final k = min(1.0, (plate.width - 10 * unit) / label.width);
     canvas.save();
     canvas.translate(plate.center.dx, plate.center.dy);
     canvas.scale(k);
     label.paint(canvas, Offset(-label.width / 2, -label.height / 2));
     canvas.restore();
-    canvas.drawCircle(Offset(d.left + 14 * unit, d.top + d.height * 0.47), 5 * unit, paint..color = const Color(0xFFF2B33D));
+    canvas.drawCircle(Offset(d.left + 13 * unit, d.top + h * 0.48), 4 * unit, paint..color = _warm);
     canvas.restore();
   }
 
   void _paintMedals(Canvas canvas, double t) {
     final list = page.badges;
     final perRow = list.length <= 3 ? list.length : (list.length / 2).ceil();
-    final side = min(size.width * 0.27, (room - foxTop * foxScale * 1.25) / (list.length > 3 ? 2.2 : 1.1));
-    final since = struck < 0 ? 9.0 : t - struck;
+    final side = min(size.width * 0.24, 98 * unit);
     for (final (i, b) in list.indexed) {
       final row = i ~/ perRow, col = i % perRow;
       final inRow = row == 0 ? perRow : list.length - perRow;
-      final x = size.width / 2 + (col - (inRow - 1) / 2) * side * 1.12;
-      final y = -room + ledge + side * (0.5 + row * 1.06);
-      final show = _pop(t - 0.2 - i * 0.12);
+      final show = yearRise((t - i * 0.09) / 0.6);
       if (show <= 0) continue;
       canvas.save();
-      canvas.translate(x, y);
-      canvas.rotate(0.05 * sin(t * 2.2 + i) * exp(-max(0.0, t - 4) * 0.8) + (since < 1 ? 0.1 * sin(since * 18 + i) * (1 - since) : 0));
-      canvas.scale(show);
-      canvas.translate(-side / 2, -side / 2);
+      canvas.translate(size.width / 2 + (col - (inRow - 1) / 2) * side * 1.2 - side / 2, -stage + side * (0.1 + row * 1.14) + 10 * unit * (1 - show));
+      canvas.saveLayer(Rect.fromLTWH(-side * 0.2, -side * 0.2, side * 1.4, side * 1.4), Paint()..color = Colors.black.withValues(alpha: show));
       MedalPainter(art: b.art, tier: b.tier, earned: true, progress: 1, pal: pal).paint(canvas, Size.square(side));
+      canvas.restore();
       canvas.restore();
     }
   }
 
   void _paintType(Canvas canvas, double t) {
-    final show = _pop(t - 0.5);
+    final show = yearRise(t / 0.9);
     if (show <= 0) return;
-    final side = min(170 * unit, room * 0.62);
-    canvas.save();
-    canvas.translate(size.width * 0.72, -side * 0.7 - 5 * unit * sin(t * 1.6) * exp(-max(0.0, t - 5)));
-    canvas.scale(show);
-    canvas.drawCircle(Offset.zero, side * 0.56, Paint()..color = tone.band);
-    paintArt(canvas, page.art, Rect.fromCenter(center: Offset.zero, width: side * 0.8, height: side * 0.8));
+    final side = 128 * unit;
+    final at = Offset(size.width * 0.66, -stage + side * 0.78 + 12 * unit * (1 - show));
+    final halo = side * 1.05;
+    canvas.drawCircle(at, halo, Paint()..shader = RadialGradient(colors: [_warm.withValues(alpha: 0.3 * show), _warm.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: at, radius: halo)));
+    canvas.saveLayer(Rect.fromCircle(center: at, radius: side), Paint()..color = Colors.black.withValues(alpha: show));
+    paintArt(canvas, page.art, Rect.fromCenter(center: at, width: side, height: side));
     canvas.restore();
   }
 
   void _paintFire(Canvas canvas, double t) {
-    const colors = [0xFFE0454F, 0xFFF2AE3C, 0xFF35A06B, 0xFF4794E0, 0xFF9A7BE8];
-    final paint = Paint()..isAntiAlias = true;
-    for (var n = 0; n < 4; n++) {
-      final still = t > 90;
-      final u = still ? 0.42 : ((t - 0.5 - n * 0.7) / 1.5);
-      if (u <= 0 || u >= 1) continue;
-      final center = Offset(size.width * const [0.22, 0.78, 0.5, 0.86][n], -room * const [0.86, 0.94, 1.02, 0.7][n]);
-      final spread = Curves.easeOutCubic.transform(u) * 62 * unit;
-      for (var i = 0; i < 14; i++) {
-        final a = i * 2 * pi / 14 + n;
-        final far = spread * (i.isEven ? 1 : 0.64);
-        canvas.drawCircle(center + Offset(cos(a) * far, sin(a) * far + 26 * unit * u * u), (4.4 - 2.4 * u) * unit, paint..color = Color(colors[(n + i) % 5]).withValues(alpha: (1.6 * (1 - u)).clamp(0.0, 1.0)));
+    final paint = Paint()
+      ..isAntiAlias = true
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    for (var n = 0; n < 5; n++) {
+      final u = t > 90 ? 0.45 : (t - 0.2 - n * 1.1) / 2.4;
+      if (u <= 0 || u >= 1 || (t > 90 && n > 2)) continue;
+      final center = Offset(size.width * const [0.72, 0.4, 0.86, 0.56, 0.78][n], -unit * const [262, 214, 190, 280, 236][n]);
+      final far = Curves.easeOutCubic.transform(u) * const [58, 44, 38, 52, 46][n] * unit;
+      final fade = (1.5 * (1 - u)).clamp(0.0, 1.0);
+      final color = Color.lerp(_warm, const Color(0xFFF7B4C0), const [0.0, 0.7, 0.3, 0.9, 0.1][n])!;
+      for (var i = 0; i < 18; i++) {
+        final a = i * 2 * pi / 18 + n;
+        final reach = far * (i.isEven ? 1 : 0.68);
+        final way = Offset(cos(a), sin(a));
+        final sink = Offset(0, 14 * unit * u * u);
+        canvas.drawLine(center + way * reach * 0.72 + sink, center + way * reach + sink, paint
+          ..strokeWidth = (1.9 - u) * unit
+          ..color = color.withValues(alpha: 0.9 * fade));
       }
     }
   }
 }
 
-final _flakes = [for (var i = 0, r = Random(4); i < 26; i++) (x: r.nextDouble(), y: r.nextDouble(), size: 0.7 + r.nextDouble(), speed: 0.5 + r.nextDouble() * 0.7)];
+final _stars = [for (var i = 0, r = Random(9); i < 46; i++) (x: r.nextDouble(), y: pow(r.nextDouble(), 1.3).toDouble(), size: 0.5 + r.nextDouble() * 0.7, phase: r.nextDouble() * 6)];
+final _flakes = [for (var i = 0, r = Random(4); i < 22; i++) (x: r.nextDouble(), y: r.nextDouble(), size: 0.6 + r.nextDouble() * 0.8, speed: 0.6 + r.nextDouble() * 0.6)];
 
-void paintYearBack(Canvas canvas, Size size, double ground, double unit, YearTone tone, double camera, double time, bool dark) {
+const yearNearShift = 0.55;
+
+double _nearHill(double x) => 92 + 13 * sin(x / 170) + 7 * sin(x / 71 + 1);
+
+double _farHill(double x) => 140 + 20 * sin(x / 210 + 2) + 9 * sin(x / 83);
+
+void _hill(Canvas canvas, Size size, double ground, double unit, double shift, double Function(double x) high, Paint paint) {
+  final path = Path()..moveTo(-2, ground + 4);
+  for (var x = -2.0; x <= size.width + 8; x += 8) {
+    path.lineTo(x, ground - high((x + shift) / unit) * unit);
+  }
+  canvas.drawPath(
+      path
+        ..lineTo(size.width + 8, ground + 4)
+        ..close(),
+      paint);
+}
+
+void _campus(Canvas canvas, double x, double base, double unit, YearTone tone, int seed) {
   final paint = Paint()..isAntiAlias = true;
-  canvas.drawRect(Offset.zero & size, paint..color = tone.back);
-  final hill = Color.lerp(tone.back, tone.band, 0.55)!;
-  final step = size.width * 0.62;
-  final shift = camera * size.width * 0.45;
-  for (var i = (shift / step).floor() - 1; i * step - shift < size.width + step; i++) {
-    final high = (54 + 30 * sin(i * 2.4)) * unit;
-    canvas.drawOval(Rect.fromLTRB(i * step - shift - step * 0.36, ground - high, i * step - shift + step * 1.14, ground + high), paint..color = hill);
+  final body = Color.lerp(tone.near, tone.far, 0.45)!;
+  final wall = paint..color = body;
+  final long = Rect.fromLTRB(x, base - 46 * unit, x + 168 * unit, base + 30 * unit);
+  final tower = Rect.fromLTRB(x + 62 * unit, base - 72 * unit, x + 106 * unit, base + 30 * unit);
+  canvas
+    ..drawRect(long, wall)
+    ..drawRect(tower, wall)
+    ..drawRect(Rect.fromLTRB(x + 83 * unit, base - 90 * unit, x + 85 * unit, base - 72 * unit), wall);
+  final r = Random(seed);
+  for (var row = 0; row < 3; row++) {
+    for (var col = 0; col < 13; col++) {
+      final lit = r.nextDouble() < 0.42;
+      canvas.drawRect(Rect.fromLTWH(x + (6 + col * 12.4) * unit, base + (-39 + row * 13) * unit, 6.4 * unit, 7 * unit), paint..color = lit ? _warm.withValues(alpha: 0.9) : tone.near.withValues(alpha: 0.6));
+    }
   }
-  final snow = dark ? const Color(0x38FFFFFF) : const Color(0xFFFFFFFF);
+  for (var col = 0; col < 3; col++) {
+    canvas.drawRect(Rect.fromLTWH(x + (69 + col * 12) * unit, base - 63 * unit, 6.4 * unit, 9 * unit), paint..color = _warm.withValues(alpha: 0.9));
+  }
+}
+
+void paintYearWorld(Canvas canvas, Size size, double ground, double unit, double camera, double at, double time, {bool moon = true, bool campus = true}) {
+  final tone = yearTone(at);
+  final paint = Paint()..isAntiAlias = true;
+  final sky = Rect.fromLTRB(0, 0, size.width, ground);
+  canvas.drawRect(Offset.zero & size, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [tone.top, tone.low]).createShader(sky));
+  final night = 1 - ((at - 0.85) / 0.15).clamp(0.0, 1.0);
+  for (final s in _stars) {
+    final x = (s.x * size.width - camera * size.width * 0.03) % size.width;
+    canvas.drawCircle(Offset(x, s.y * (ground - 170 * unit)), s.size * unit, paint..color = yearInk.withValues(alpha: (0.5 + 0.18 * sin(time * 0.7 + s.phase)) * (0.25 + 0.75 * night)));
+  }
+  if (night > 0 && moon) {
+    final spot = Offset(size.width * (0.84 - 0.1 * at), ground - (330 + 40 * at) * unit);
+    canvas.drawCircle(spot, 66 * unit, Paint()..shader = RadialGradient(colors: [yearInk.withValues(alpha: 0.2 * night), yearInk.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: spot, radius: 66 * unit)));
+    canvas.drawCircle(spot, 19 * unit, paint..color = yearInk.withValues(alpha: 0.94 * night));
+  } else if (night <= 0) {
+    final sun = Offset(size.width * 0.7, ground - 120 * unit);
+    canvas.drawCircle(sun, 210 * unit, Paint()..shader = RadialGradient(colors: [_warm.withValues(alpha: 0.34), _warm.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: sun, radius: 210 * unit)));
+  }
+  final farShift = camera * size.width * 0.2;
+  _hill(canvas, size, ground, unit, farShift, _farHill, paint..color = tone.far);
+  final campusStep = size.width * 1.5;
+  for (var i = (farShift / campusStep).floor() - 1; campus && i * campusStep - farShift < size.width; i++) {
+    final x = i * campusStep - farShift + size.width * 0.42;
+    _campus(canvas, x, ground - (_farHill((x + farShift) / unit + 84) - 6) * unit, unit, tone, i + 40);
+  }
+  final nearShift = camera * size.width * yearNearShift;
+  final firs = Paint()..isAntiAlias = true..color = tone.fir;
+  final step = 27 * unit;
+  for (var i = ((nearShift - 40 * unit) / step).floor(); i * step - nearShift < size.width + 40 * unit; i++) {
+    final wild = (sin(i * 12.9898) * 43758.5453) % 1;
+    if (wild < 0.34) continue;
+    final world = i * step + wild * 14 * unit;
+    paintFir(canvas, Offset(world - nearShift, ground - (_nearHill(world / unit) - 5) * unit), (30 + 46 * ((wild * 7) % 1)) * unit, firs);
+  }
+  _hill(canvas, size, ground, unit, nearShift, _nearHill, paint..color = tone.near);
+  final band = Rect.fromLTRB(0, ground - 8 * unit, size.width, size.height);
+  _hill(canvas, size, ground, unit, nearShift, (x) => 5 + 3 * sin(x / 96), Paint()..color = tone.snow);
+  canvas.drawRect(Rect.fromLTRB(0, ground, size.width, size.height), Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [tone.snow, Color.lerp(tone.snow, tone.near, 0.22)!]).createShader(band));
   for (final f in _flakes) {
-    final y = (f.y * ground + time * 16 * f.speed * unit) % ground;
-    final x = (f.x * size.width + sin(time * 0.6 + f.y * 9) * 9 * unit - camera * size.width * 0.2) % size.width;
-    canvas.drawCircle(Offset(x, y), 2.3 * f.size * unit, paint..color = snow);
+    final y = (f.y * ground + time * 11 * f.speed * unit) % ground;
+    final x = (f.x * size.width + sin(time * 0.4 + f.y * 9) * 8 * unit - nearShift * 0.6) % size.width;
+    canvas.drawCircle(Offset(x, y), 1.5 * f.size * unit, paint..color = yearInk.withValues(alpha: 0.5));
   }
-  canvas.drawRect(Rect.fromLTRB(0, ground - 12 * unit, size.width, size.height), paint..color = tone.band);
+}
+
+void paintYearFox(Canvas canvas, FoxActor fox, double ground, String outfit) {
+  canvas.drawOval(Rect.fromCenter(center: Offset(fox.x, ground + 1), width: 52 * fox.scale, height: 7 * fox.scale), Paint()..color = yearSnowInk.withValues(alpha: 0.2));
+  fox.paint(canvas, ground, outfit: outfit);
 }
 
 typedef YearFact = ({String value, String label});
@@ -461,40 +417,39 @@ List<YearFact> yearFacts(YearRecap r, YearGrades g, {bool grades = false}) => [
 
 const yearCardSize = Size(1080, 1920);
 
-void paintYearCard(Canvas canvas, YearRecap r, YearGrades g, {bool grades = false, String outfit = '', bool dark = false}) {
-  final tone = yearTone(0, dark);
+void paintYearCard(Canvas canvas, YearRecap r, YearGrades g, {bool grades = false, String outfit = ''}) {
   const w = 1080.0, side = 84.0;
   const ground = 1700.0;
-  paintYearBack(canvas, yearCardSize, ground, 2.6, tone, 0.35, 3, dark);
+  paintYearWorld(canvas, yearCardSize, ground, 2.1, 0.2, 0.42, 3, moon: false);
   final type = yearType(r);
-  final year = _type('${r.year}', T.display.copyWith(fontSize: 330, height: 1, letterSpacing: -8, color: tone.accent), w);
+  final year = _type('${r.year}', T.display.copyWith(fontSize: 330, height: 1, letterSpacing: -8, color: yearAccent), w);
   year.paint(canvas, const Offset(side - 14, 96));
   var y = 96 + year.height + 14;
-  final title = _type(type.title, T.display.copyWith(fontSize: 76, height: 1.12, color: tone.ink), w - side * 2, lines: 2);
+  final title = _type(type.title, T.display.copyWith(fontSize: 76, height: 1.12, color: yearInk), w - side * 2, lines: 2);
   title.paint(canvas, Offset(side, y));
   y += title.height + 18;
-  final joke = _type(type.joke, T.heading.copyWith(fontSize: 38, height: 1.32, fontWeight: FontWeight.w500, color: tone.ink), w - side * 2, lines: 3);
+  final joke = _type(type.joke, T.heading.copyWith(fontSize: 38, height: 1.32, fontWeight: FontWeight.w500, color: yearInk), w - side * 2, lines: 3);
   joke.paint(canvas, Offset(side, y));
   y += joke.height + 56;
   const column = (w - side * 2 - 40) / 2;
   for (final (i, f) in yearFacts(r, g, grades: grades).indexed) {
     final at = Offset(side + (i % 2) * (column + 40), y + (i ~/ 2) * 206);
-    final value = _type(f.value, T.display.copyWith(fontSize: 104, height: 1, color: tone.accent), column);
+    final value = _type(f.value, T.display.copyWith(fontSize: 104, height: 1, color: yearAccent), column);
     value.paint(canvas, at);
-    _type(f.label, T.heading.copyWith(fontSize: 36, height: 1.2, fontWeight: FontWeight.w500, color: tone.ink), column, lines: 2).paint(canvas, at + Offset(0, value.height + 4));
+    _type(f.label, T.heading.copyWith(fontSize: 36, height: 1.2, fontWeight: FontWeight.w500, color: yearInk), column, lines: 2).paint(canvas, at + Offset(0, value.height + 4));
   }
   canvas.save();
   canvas.translate(w - 440, ground + 26 - foxGround * 6.2);
   canvas.scale(6.2);
   paintFox(canvas, FoxLook(mode: FoxMode.wave, time: 1.2, outfit: outfit));
   canvas.restore();
-  final name = _type('Мой ДонНТУ', T.heading.copyWith(fontSize: 44, height: 1.2, color: tone.ink), w);
+  final name = _type('Мой ДонНТУ', T.heading.copyWith(fontSize: 44, height: 1.2, color: yearSnowInk), w);
   name.paint(canvas, Offset(side, ground + (1920 - ground) / 2 - name.height / 2 + 8));
 }
 
-Future<Uint8List> yearImage(YearRecap r, YearGrades g, {bool grades = false, String outfit = '', bool dark = false}) async {
+Future<Uint8List> yearImage(YearRecap r, YearGrades g, {bool grades = false, String outfit = ''}) async {
   final recorder = ui.PictureRecorder();
-  paintYearCard(Canvas(recorder), r, g, grades: grades, outfit: outfit, dark: dark);
+  paintYearCard(Canvas(recorder), r, g, grades: grades, outfit: outfit);
   final picture = recorder.endRecording();
   final image = await picture.toImage(yearCardSize.width.toInt(), yearCardSize.height.toInt());
   final data = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -504,22 +459,21 @@ Future<Uint8List> yearImage(YearRecap r, YearGrades g, {bool grades = false, Str
 }
 
 class YearCardPainter extends CustomPainter {
-  const YearCardPainter(this.recap, this.marks, {required this.grades, required this.outfit, required this.dark});
+  const YearCardPainter(this.recap, this.marks, {required this.grades, required this.outfit});
   final YearRecap recap;
   final YearGrades marks;
   final bool grades;
   final String outfit;
-  final bool dark;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.clipRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.width * 0.06)));
     canvas.scale(size.width / yearCardSize.width);
-    paintYearCard(canvas, recap, marks, grades: grades, outfit: outfit, dark: dark);
+    paintYearCard(canvas, recap, marks, grades: grades, outfit: outfit);
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(YearCardPainter old) => old.grades != grades || old.recap != recap || old.outfit != outfit || old.dark != dark;
+  bool shouldRepaint(YearCardPainter old) => old.grades != grades || old.recap != recap || old.outfit != outfit;
 }

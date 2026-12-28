@@ -16,7 +16,8 @@ import 'type_settings.dart';
 import 'widgets.dart';
 
 class SchedulePickerBody extends StatefulWidget {
-  const SchedulePickerBody({super.key, required this.controller, this.onChosen, this.sheet = false});
+  const SchedulePickerBody({super.key, required this.controller, this.onChosen, this.sheet = false, this.teachers = false});
+  final bool teachers;
   final AppController controller;
   final VoidCallback? onChosen;
   final bool sheet;
@@ -26,7 +27,7 @@ class SchedulePickerBody extends StatefulWidget {
 }
 
 class _SchedulePickerBodyState extends State<SchedulePickerBody> {
-  late int _tab = widget.controller.store.prefs.value.activeTeacher.isNotEmpty ? 1 : 0;
+  late int _tab = widget.teachers || widget.controller.store.prefs.value.activeTeacher.isNotEmpty ? 1 : 0;
 
   void _switchTab(int i) {
     widget.controller.showTeacherMode(i == 1);

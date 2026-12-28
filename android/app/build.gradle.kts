@@ -29,6 +29,10 @@ android {
         versionName = flutter.versionName
     }
 
+    androidResources {
+        localeFilters += listOf("ru")
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging = true

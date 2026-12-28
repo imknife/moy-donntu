@@ -62,15 +62,15 @@ void main() {
     }
   });
 
-  testWidgets('страница въезжает справа, нижняя чуть уходит влево', (tester) async {
+  testWidgets('страница проявляется с коротким сдвигом, нижняя стоит на месте', (tester) async {
     await openPlain(tester);
     push(tester);
     await tester.pump();
     await frames(tester, 4);
     final top = tester.getCenter(find.text('верх')).dx;
     final low = tester.getCenter(find.text('низ')).dx;
-    expect(top, greaterThan(410));
-    expect(low, inExclusiveRange(200, 400));
+    expect(top, inExclusiveRange(400, 441));
+    expect(low, 400);
     expect(await settleTime(tester), lessThan(400));
     expect(tester.getCenter(find.text('верх')).dx, 400);
   });
@@ -209,14 +209,14 @@ void main() {
   testWidgets('быстрое касание всё равно видно, прокрутка нажатие снимает', (tester) async {
     var taps = 0;
     await tester.pumpWidget(Directionality(textDirection: TextDirection.ltr, child: Center(child: Tap(onTap: () => taps++, child: const SizedBox(width: 100, height: 50)))));
-    double scale() => tester.widget<ScaleTransition>(find.byType(ScaleTransition)).scale.value;
+    double shade() => tester.widget<FadeTransition>(find.descendant(of: find.byType(Tap), matching: find.byType(FadeTransition))).opacity.value;
     await tester.tap(find.byType(Tap));
     expect(taps, 1);
     await tester.pump();
     await frames(tester, 5);
-    expect(scale(), lessThan(0.97));
+    expect(shade(), lessThan(0.9));
     await tester.pumpAndSettle();
-    expect(scale(), 1);
+    expect(shade(), 1);
   });
 
   testWidgets('раскрытие меняет высоту плавно, прерывается и убирает содержимое', (tester) async {

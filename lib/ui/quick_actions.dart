@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../domain/brand.dart';
 import 'derived.dart';
-import 'icon_pad.dart';
+import 'icons.dart';
 import 'scope.dart';
 import 'services.dart';
 import 'sheet.dart';
@@ -18,19 +17,17 @@ class QuickActions extends StatelessWidget {
     final c = context.pal;
     return Derived<int>(
       listenable: Listenable.merge([app.store.prefs, app.features]),
-      read: () => Object.hash(app.store.prefs.value.quickServices.join(','), app.features.value),
+      read: () => Object.hash(app.store.prefs.value.quickServices.join(','), app.store.prefs.value.activeTeacher, app.features.value),
       builder: (context, _) {
         final picked = app.store.prefs.value.quickServices;
-        final features = app.features.value;
+        final available = servicesOf(app);
         final shown = [
           for (final route in picked)
-            for (final s in services)
-              if (s.route == route && serviceVisible(s.route, features)) s,
+            for (final s in available)
+              if (s.route == route) s,
         ];
-        return Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 6),
-          decoration: surfaceDecoration(c, 16),
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
           child: shown.isEmpty
               ? Tap(
                   label: 'Выбрать быстрые действия',
@@ -72,7 +69,7 @@ class _Tile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
         child: Column(
           children: [
-            IconPad(service.icon, size: 52, iconSize: 24, radius: 14),
+            Container(width: 52, height: 52, alignment: Alignment.center, decoration: BoxDecoration(color: c.background, borderRadius: rounded(16)), child: AppIcon(service.icon, size: 22, color: c.text)),
             const SizedBox(height: 6),
             for (final word in service.name.split(' '))
               SizedBox(width: double.infinity, child: FittedBox(fit: BoxFit.scaleDown, child: Text(word, maxLines: 1, style: T.micro.copyWith(color: c.text, fontSize: 11, height: 14 / 11)))),
@@ -91,10 +88,8 @@ Future<void> showQuickEditor(BuildContext context) {
     builder: (ctx) => ValueListenableBuilder(
       valueListenable: app.store.prefs,
       builder: (ctx, prefs, _) {
-        final features = app.features.value;
         return SheetGroup(children: [
-          for (final s in services)
-            if (serviceVisible(s.route, features))
+          for (final s in servicesOf(app))
               SheetSwitchRow(
                 icon: s.icon,
                 title: s.name,

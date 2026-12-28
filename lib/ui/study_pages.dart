@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/specs.dart';
+import '../domain/holidays.dart';
 import '../domain/models.dart';
 import '../domain/study_tools.dart';
 import '../domain/time_utils.dart';
@@ -119,10 +120,13 @@ class AcademicPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    return _withPackage(context, 'Учебный график', (context, pkg, now) {
+    return _withPackage(context, 'Праздники и график', (context, raw, now) {
+      final pkg = context.app.book.apply(raw);
       final calendar = pkg.calendar;
       final period = currentPeriod(calendar, now);
       final week = _weekNumber(now, pkg.semesterStart);
+      final today = DateTime.utc(now.year, now.month, now.day);
+      final rest = restSpans(holidaysOf(pkg), today);
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SurfaceCard(
           color: c.tint,
@@ -146,10 +150,10 @@ class AcademicPage extends StatelessWidget {
                 trailing: identical(p, period) ? Text('сейчас'.cased, style: T.caption.copyWith(color: c.link)) : const SizedBox(width: 0),
               ),
           ]),
-          if (calendar.holidays.isNotEmpty) ...[
-            const SectionLabel('Праздники'),
-            RowsCard(children: [for (final h in calendar.holidays) MenuRow(icon: 'star', title: h.name, detail: humanDate(h.date), trailing: const SizedBox(width: 0))]),
-          ],
+        ],
+        if (rest.isNotEmpty) ...[
+          const SectionLabel('Праздники и выходные'),
+          RowsCard(children: [for (final r in rest) _RestRow(rest: r, today: today)]),
         ],
       ]);
     });
@@ -160,5 +164,32 @@ class AcademicPage extends StatelessWidget {
     if (s == null) return 0;
     final weeks = (startOfIsoWeek(date).difference(startOfIsoWeek(s)).inMilliseconds / (7 * 86400000)).round();
     return weeks >= 0 ? weeks + 1 : 0;
+  }
+}
+
+class _RestRow extends StatelessWidget {
+  const _RestRow({required this.rest, required this.today});
+  final RestSpan rest;
+  final DateTime today;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    final left = daysBetween(today, rest.from);
+    final dates = rest.days == 1
+        ? formatDayDate(rest.from)
+        : rest.from.month == rest.to.month
+            ? '${rest.from.day}–${formatDayDate(rest.to)}'
+            : '${formatDayDate(rest.from)} – ${formatDayDate(rest.to)}';
+    final year = rest.to.year == today.year ? '' : ' ${rest.to.year}';
+    return MenuRow(
+      icon: 'sun',
+      title: '$dates$year',
+      detail: rest.name,
+      trailing: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Text('${rest.days} ${plural(rest.days, 'день', 'дня', 'дней')}', style: T.captionSemi.copyWith(color: c.text)),
+        Text(left <= 0 ? 'сейчас' : 'через $left ${plural(left, 'день', 'дня', 'дней')}', style: T.micro.copyWith(color: left <= 0 ? c.link : c.muted)),
+      ]),
+    );
   }
 }

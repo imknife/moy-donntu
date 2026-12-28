@@ -1,11 +1,13 @@
 package ru.donntu.schedule.flutter_lab
 
+import android.content.ClipData
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.AlarmClock
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
@@ -24,9 +26,46 @@ import ru.donntu.schedule.StudyWidgets
 import java.io.ByteArrayOutputStream
 
 private const val SHARED_LIMIT = 12 * 1024 * 1024
+private const val PHOTO_REQUEST = 7002
 
 class MainActivity : FlutterActivity() {
+    private var photoResult: MethodChannel.Result? = null
+    private var photoFile: java.io.File? = null
+
     override fun getInitialRoute(): String? = "/"
+
+    private fun takePhoto(result: MethodChannel.Result) {
+        photoResult?.success(null)
+        photoResult = null
+        try {
+            val dir = java.io.File(cacheDir, "photos").apply { mkdirs() }
+            val file = java.io.File(dir, "${System.currentTimeMillis()}.jpg")
+            val target = FileProvider.getUriForFile(this, "$packageName.updates", file)
+            val camera = Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, target).addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            camera.clipData = ClipData.newRawUri("", target)
+            @Suppress("DEPRECATION")
+            startActivityForResult(camera, PHOTO_REQUEST)
+            photoResult = result
+            photoFile = file
+        } catch (error: Exception) {
+            result.error("camera", error.message, null)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != PHOTO_REQUEST) {
+            @Suppress("DEPRECATION")
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val file = photoFile
+        val ready = resultCode == RESULT_OK && file != null && file.length() > 0
+        if (!ready) file?.delete()
+        photoResult?.success(if (ready) file?.path else null)
+        photoResult = null
+        photoFile = null
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -79,6 +118,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ru.donntu.schedule/native").setMethodCallHandler { call, result ->
             when (call.method) {
+                "takePhoto" -> takePhoto(result)
                 "takeShared" -> {
                     val shared = takeSharedIntent()
                     inBackground(result) { readShared(shared) }

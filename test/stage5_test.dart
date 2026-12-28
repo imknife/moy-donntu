@@ -10,6 +10,7 @@ import 'package:flutter_lab/domain/directory.dart';
 import 'package:flutter_lab/ui/appearance.dart';
 import 'package:flutter_lab/ui/common.dart';
 import 'package:flutter_lab/ui/notices_page.dart';
+import 'package:flutter_lab/ui/settings_group.dart';
 import 'package:flutter_lab/ui/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -24,19 +25,16 @@ void main() {
   setUpAll(loadFonts);
 
   test('оформление переживает сохранение настроек', () {
-    final prefs = const Prefs().copyWith(accent: 0xFF00897B, accent2: 0xFF7E57C2, twoAccents: false, kindColors: {'lab': 0xFFE53935}, iconTone: 'custom', iconColor: 0xFFF57C00, roundCorners: true);
+    final prefs = const Prefs().copyWith(accent: 0xFF00897B, accent2: 0xFF7E57C2, kindColors: {'lab': 0xFFE53935}, iconTone: 'custom', iconColor: 0xFFF57C00);
     final back = Prefs.fromJson(jsonDecode(jsonEncode(prefs.toJson())) as Map<String, dynamic>);
     expect(back.accent, 0xFF00897B);
     expect(back.accent2, 0xFF7E57C2);
-    expect(back.twoAccents, isFalse);
     expect(back.kindColors, {'lab': 0xFFE53935});
     expect(back.iconTone, 'custom');
     expect(back.iconColor, 0xFFF57C00);
-    expect(back.roundCorners, isTrue);
     final empty = Prefs.fromJson(const {});
     expect(empty.accent, 0);
-    expect(empty.twoAccents, isTrue);
-    expect(empty.roundCorners, isFalse);
+    expect(empty.iconTone, 'accent');
   });
 
   test('любой выбранный акцент читается в обеих темах', () {
@@ -59,11 +57,12 @@ void main() {
       expect(plain.link, base.link);
       expect(plain.tint, base.tint);
       expect(plain.onLink, base.onLink);
-      expect(plain.segmentOn, base.segmentOn);
-      expect(plain.segmentOnText, base.segmentOnText);
+      expect(plain.segmentOn, base.dark ? base.segmentOn : base.link);
+      expect(contrastRatio(plain.segmentOnText, plain.segmentOn), greaterThanOrEqualTo(4.5));
       expect(plain.kindColors, isEmpty);
-      expect(plain.iconTone, isNull);
-      expect(plain.corner, softCorner);
+      expect(plain.iconTone, plain.link);
+      expect(resolvePal(base, const Prefs().copyWith(iconTone: 'hues')).iconTone, isNull);
+      expect(plain.corner, roundCorner);
     }
     final custom = resolvePal(Pal.light, const Prefs().copyWith(kindColors: {'lab': 0xFFE53935}, iconTone: 'accent'));
     expect(custom.kindTone('lab')!.$1.toARGB32(), isNot(Pal.light.kindTone('lab')!.$1.toARGB32()));
@@ -191,18 +190,15 @@ void main() {
     await unmount(tester);
   });
 
-  test('скругления: обычное 22, круглое больше, мелкие и карточки не вырастают сверх меры', () {
-    expect(resolvePal(Pal.light, const Prefs().copyWith(roundCorners: true)).corner, roundCorner);
-    expect(resolvePal(Pal.light, const Prefs()).corner, softCorner);
+  test('скругления круглые, мелкие и карточки не вырастают сверх меры', () {
+    expect(resolvePal(Pal.light, const Prefs()).corner, roundCorner);
     addTearDown(() => Corners.scale = 1);
-    Corners.scale = softCorner;
-    expect(16 * Corners.scale, 22);
     Corners.scale = roundCorner;
     expect(rounded(2).topLeft.x, 2);
     expect(rounded(28).topLeft.x, 40);
   });
 
-  testWidgets('оформление: тема, скругление, акцент и сброс', (tester) async {
+  testWidgets('оформление: тема, акцент, выбранный день и сброс', (tester) async {
     final c = await makeController(group: 'ПИ-25а', subgroup: 1);
     await pumpApp(tester, c);
     await go(tester, '/appearance');
@@ -217,35 +213,24 @@ void main() {
     expect(c.store.prefs.value.theme, ThemeChoice.dark);
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Дополнительные настройки'));
-    await tester.tap(find.text('Дополнительные настройки'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Круглые'));
-    await tester.pumpAndSettle();
-    expect(c.store.prefs.value.roundCorners, isTrue);
+    expect(find.text('Дополнительные настройки'), findsNothing);
     expect(Corners.scale, roundCorner);
     expect(c.store.prefs.value.daySolid, isFalse);
     await tester.ensureVisible(find.text('Яркий'));
     await tester.tap(find.text('Яркий'));
     await tester.pumpAndSettle();
     expect(c.store.prefs.value.daySolid, isTrue);
-    await tester.tap(find.text('Один акцент'));
+    await tester.ensureVisible(find.bySemanticsLabel('Цвет').first);
     await tester.pumpAndSettle();
-    expect(c.store.prefs.value.twoAccents, isFalse);
-    expect(find.text('Второй'), findsNothing);
     await tester.tap(find.bySemanticsLabel('Цвет').first);
     await tester.pumpAndSettle();
     expect(c.store.prefs.value.accent, accentPresets.first);
-    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-    await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Сбросить оформление'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Сбросить оформление'));
     await tester.pumpAndSettle();
     expect(find.text('Оформление сброшено'), findsOneWidget);
     expect(c.store.prefs.value.accent, 0);
-    expect(c.store.prefs.value.twoAccents, isTrue);
-    expect(c.store.prefs.value.roundCorners, isFalse);
     expect(c.store.prefs.value.daySolid, isFalse);
     await unmount(tester);
   });
@@ -300,13 +285,15 @@ void main() {
     expect(Prefs.fromJson(const {}).glassMenu, isTrue);
   });
 
-  testWidgets('прозрачное меню: переключатель в дополнительных настройках', (tester) async {
+  testWidgets('прозрачное меню: переключатель в оформлении', (tester) async {
     final c = await makeController(group: 'ПИ-25а', subgroup: 1);
     await pumpApp(tester, c);
     expect(find.byType(BackdropFilter), findsWidgets);
-    await go(tester, '/appearance-more');
-    expect(find.text('Прозрачное меню'), findsOneWidget);
-    await tester.tap(find.byType(Switch).first);
+    await go(tester, '/appearance');
+    final glass = find.descendant(of: find.widgetWithText(SettingsToggle, 'Прозрачное меню'), matching: find.byType(Switch));
+    await tester.ensureVisible(glass);
+    await tester.pumpAndSettle();
+    await tester.tap(glass);
     await tester.pumpAndSettle();
     expect(c.store.prefs.value.glassMenu, isFalse);
     tester.state<NavigatorState>(find.byType(Navigator).first).pop();
@@ -318,7 +305,7 @@ void main() {
   testWidgets('свой цвет: палитра и HEX', (tester) async {
     final c = await makeController(group: 'ПИ-25а', subgroup: 1);
     await pumpApp(tester, c);
-    await go(tester, '/appearance-more');
+    await go(tester, '/appearance');
     await tester.tap(find.bySemanticsLabel('Свой цвет').first);
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '2E7D32');

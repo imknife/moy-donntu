@@ -76,6 +76,16 @@ const Map<String, IconData> iconRegistry = {
   'hide': LucideIcons.eyeOff,
   'feed': LucideIcons.rows3,
   'more': LucideIcons.ellipsis,
+  'send': LucideIcons.send,
+  'phone': LucideIcons.phone,
+  'mail': LucideIcons.mail,
+  'copy': LucideIcons.copy,
+  'camera': LucideIcons.camera,
+  'wallet': LucideIcons.wallet,
+  'bed': LucideIcons.bedDouble,
+  'compass': LucideIcons.compass,
+  'food': LucideIcons.utensils,
+  'computer': LucideIcons.monitor,
 };
 
 const IconData _unknown = Lucide.circleHelp;

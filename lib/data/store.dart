@@ -8,6 +8,9 @@ import '../domain/badges.dart';
 import '../domain/deadline.dart';
 import '../domain/exam_kit.dart';
 import '../domain/exam_topics.dart';
+import '../domain/admission.dart';
+import '../domain/campus_places.dart';
+import '../domain/journal.dart';
 import '../domain/notes.dart';
 import '../domain/planned.dart';
 import '../domain/reminder.dart';
@@ -53,11 +56,9 @@ class Prefs {
     this.readNotices = const [],
     this.accent = 0,
     this.accent2 = 0,
-    this.twoAccents = true,
     this.kindColors = const {},
-    this.iconTone = 'neutral',
+    this.iconTone = 'accent',
     this.iconColor = 0,
-    this.roundCorners = false,
     this.daySolid = false,
     this.betaCode = '',
     this.betaOn = false,
@@ -100,11 +101,9 @@ class Prefs {
   final List<String> readNotices;
   final int accent;
   final int accent2;
-  final bool twoAccents;
   final Map<String, int> kindColors;
   final String iconTone;
   final int iconColor;
-  final bool roundCorners;
   final bool daySolid;
   final String betaCode;
   final bool betaOn;
@@ -150,11 +149,9 @@ class Prefs {
     List<String>? readNotices,
     int? accent,
     int? accent2,
-    bool? twoAccents,
     Map<String, int>? kindColors,
     String? iconTone,
     int? iconColor,
-    bool? roundCorners,
     bool? daySolid,
     String? betaCode,
     bool? betaOn,
@@ -189,11 +186,9 @@ class Prefs {
         pet: pet ?? this.pet,
         accent: accent ?? this.accent,
         accent2: accent2 ?? this.accent2,
-        twoAccents: twoAccents ?? this.twoAccents,
         kindColors: kindColors ?? this.kindColors,
         iconTone: iconTone ?? this.iconTone,
         iconColor: iconColor ?? this.iconColor,
-        roundCorners: roundCorners ?? this.roundCorners,
         theme: theme ?? this.theme,
         mode: mode ?? this.mode,
         hidePast: hidePast ?? this.hidePast,
@@ -246,11 +241,9 @@ class Prefs {
         'readNotices': readNotices,
         'accent': accent,
         'accent2': accent2,
-        'twoAccents': twoAccents,
         'kindColors': kindColors,
         'iconTone': iconTone,
         'iconColor': iconColor,
-        'roundCorners': roundCorners,
         'daySolid': daySolid,
         'betaCode': betaCode,
         'betaOn': betaOn,
@@ -294,11 +287,9 @@ class Prefs {
         readNotices: [for (final s in (j['readNotices'] as List? ?? const [])) s as String],
         accent: (j['accent'] as num?)?.toInt() ?? 0,
         accent2: (j['accent2'] as num?)?.toInt() ?? 0,
-        twoAccents: j['twoAccents'] as bool? ?? true,
         kindColors: {for (final e in ((j['kindColors'] as Map?) ?? const {}).entries) e.key as String: (e.value as num).toInt()},
-        iconTone: j['iconTone'] as String? ?? 'neutral',
+        iconTone: j['iconTone'] as String? ?? 'accent',
         iconColor: (j['iconColor'] as num?)?.toInt() ?? 0,
-        roundCorners: j['roundCorners'] as bool? ?? false,
         daySolid: j['daySolid'] as bool? ?? false,
         betaCode: j['betaCode'] as String? ?? '',
         betaOn: j['betaOn'] as bool? ?? false,
@@ -350,6 +341,9 @@ class AppStore {
         marks = ValueNotifier(_list(_sp, 'absences', LessonMark.fromJson)),
         results = ValueNotifier(_list(_sp, 'exam-results', ExamResult.fromJson)),
         subjects = ValueNotifier(_cards(_sp)),
+        journal = ValueNotifier(_journal(_sp)),
+        applicant = ValueNotifier(_applicant(_sp)),
+        campus = ValueNotifier(_campus(_sp)),
         reminders = ValueNotifier(_list(_sp, 'reminders', SetReminder.fromJson)),
         study = ValueNotifier(_list(_sp, 'study-log', StudyEntry.fromJson)),
         asked = ValueNotifier(_list(_sp, 'asked', AskedQuestion.fromJson)),
@@ -379,8 +373,11 @@ class AppStore {
   final ValueNotifier<List<AskedQuestion>> asked;
   final ValueNotifier<FocusRun?> focus;
   final ValueNotifier<ExamKit> kit;
+  final ValueNotifier<Journal> journal;
+  final ValueNotifier<Applicant> applicant;
+  final ValueNotifier<CampusNotes> campus;
 
-  static const backupKeys = ['selection', 'preferences', 'name', 'notes', 'deadlines', 'recent-searches', 'own-lessons', 'exam-topics', 'absences', 'exam-results', 'subjects', 'visits', 'study-log', 'asked', 'exam-kit', 'season', 'year-recap'];
+  static const backupKeys = ['selection', 'preferences', 'name', 'notes', 'deadlines', 'recent-searches', 'own-lessons', 'exam-topics', 'absences', 'exam-results', 'subjects', 'visits', 'study-log', 'asked', 'exam-kit', 'season', 'year-recap', 'journal', 'applicant', 'campus'];
 
   static List<E> _list<E>(SharedPreferences sp, String key, E Function(Map<String, dynamic>) parse) {
     final raw = sp.getString(key);
@@ -389,6 +386,30 @@ class AppStore {
       return [for (final item in jsonDecode(raw) as List) parse(item as Map<String, dynamic>)];
     } catch (_) {
       return [];
+    }
+  }
+
+  static Journal _journal(SharedPreferences sp) {
+    try {
+      return Journal.fromJson(_read(sp, 'journal') ?? const {});
+    } catch (_) {
+      return Journal.empty;
+    }
+  }
+
+  static CampusNotes _campus(SharedPreferences sp) {
+    try {
+      return CampusNotes.fromJson(_read(sp, 'campus') ?? const {});
+    } catch (_) {
+      return const CampusNotes();
+    }
+  }
+
+  static Applicant _applicant(SharedPreferences sp) {
+    try {
+      return Applicant.fromJson(_read(sp, 'applicant') ?? const {});
+    } catch (_) {
+      return const Applicant();
     }
   }
 
@@ -586,6 +607,27 @@ class AppStore {
     _sp.setString('exam-kit', jsonEncode(next.toJson()));
   }
 
+  void setJournal(Journal Function(Journal journal) change) {
+    final next = change(journal.value);
+    if (identical(next, journal.value)) return;
+    journal.value = next;
+    _sp.setString('journal', jsonEncode(next.toJson()));
+  }
+
+  void setCampus(CampusNotes next) {
+    campus.value = next;
+    _sp.setString('campus', jsonEncode(next.toJson()));
+  }
+
+  Set<String> get photoPaths => {for (final log in journal.value.classes.values) ...log.photos, ...campus.value.plans.values};
+
+  void setApplicant(Applicant next) {
+    applicant.value = next;
+    _sp.setString('applicant', jsonEncode(next.toJson()));
+  }
+
+  void setClass(String subject, String group, ClassLog Function(ClassLog log) change) => setJournal((j) => j.withClass(change(j.of(subject, group))));
+
   void startFocus(FocusRun run) {
     focus.value = run;
     _sp.setString('focus', jsonEncode(run.toJson()));
@@ -644,5 +686,8 @@ class AppStore {
     kit.value = fresh.kit.value;
     season.value = fresh.season.value;
     years.value = fresh.years.value;
+    journal.value = fresh.journal.value;
+    applicant.value = fresh.applicant.value;
+    campus.value = fresh.campus.value;
   }
 }

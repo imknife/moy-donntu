@@ -92,7 +92,7 @@ void main() {
       }
       await sheet(large, 6, 'year_large_text_$theme');
       tester.platformDispatcher.clearTextScaleFactorTestValue();
-      final bytes = await tester.runAsync(() => yearImage(yearSample, const YearGrades(marks: {5: 4, 4: 3}, credits: 6), outfit: 'santa', dark: theme == 'dark'));
+      final bytes = await tester.runAsync(() => yearImage(yearSample, const YearGrades(marks: {5: 4, 4: 3}, credits: 6), outfit: 'santa'));
       File('$dir/year_share_$theme.png').writeAsBytesSync(bytes!);
       await unmount(tester);
     });

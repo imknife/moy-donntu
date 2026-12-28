@@ -59,11 +59,9 @@ class Tap extends StatefulWidget {
 
 class _TapState extends State<Tap> with SingleTickerProviderStateMixin {
   static const _still = AlwaysStoppedAnimation<double>(1);
-  static const double _sink = 6;
   AnimationController? _press;
   bool _down = false;
   Animation<double> _fade = _still;
-  Animation<double> _scale = _still;
 
   @override
   void dispose() {
@@ -80,11 +78,9 @@ class _TapState extends State<Tap> with SingleTickerProviderStateMixin {
           if (status == AnimationStatus.completed && !_down) _press!.reverse();
         });
       final curve = CurvedAnimation(parent: press, curve: Curves.easeOut, reverseCurve: Curves.easeInCubic);
-      final side = context.size?.longestSide ?? 160;
       setState(() {
         _press = press;
-        _fade = Tween(begin: 1.0, end: 0.7).animate(curve);
-        _scale = MotionPolicy.enabled ? Tween(begin: 1.0, end: 1 - (_sink / side).clamp(0.015, 0.06)).animate(curve) : _still;
+        _fade = Tween(begin: 1.0, end: 0.6).animate(curve);
       });
     }
     final press = _press!;
@@ -108,7 +104,7 @@ class _TapState extends State<Tap> with SingleTickerProviderStateMixin {
           onTapCancel: () => _set(false, cancel: true),
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
-          child: FadeTransition(opacity: _fade, child: ScaleTransition(scale: _scale, child: widget.child)),
+          child: FadeTransition(opacity: _fade, child: widget.child),
         ),
       );
 }

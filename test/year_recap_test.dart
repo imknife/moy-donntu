@@ -110,15 +110,12 @@ void main() {
   });
 
   test('контраст итогов', () {
-    for (final dark in [false, true]) {
-      for (var i = 0; i < 5; i++) {
-        final t = yearTone(i, dark);
-        expect(ratio(t.ink, t.back), greaterThanOrEqualTo(4.5));
-        expect(ratio(t.ink, t.band), greaterThanOrEqualTo(4.5));
-        expect(ratio(t.accent, t.back), greaterThanOrEqualTo(4.5));
-        expect(ratio(Color.lerp(t.accent, t.back, 0.18)!, t.back), greaterThanOrEqualTo(4.5), reason: '$dark $i');
-        expect(ratio(const Color(foxCoat), t.back), greaterThanOrEqualTo(3), reason: '$dark $i');
-      }
+    for (var i = 0; i <= 20; i++) {
+      final tone = yearTone(i / 20);
+      expect(ratio(yearInk, tone.behind(0.7)), greaterThanOrEqualTo(4.5), reason: '$i');
+      expect(ratio(yearAccent, tone.behind(0.7)), greaterThanOrEqualTo(4.5), reason: '$i');
+      expect(ratio(yearSnowInk, tone.snow), greaterThanOrEqualTo(4.5), reason: '$i');
+      expect(ratio(const Color(foxCoat), tone.near), greaterThanOrEqualTo(3), reason: '$i');
     }
   });
 

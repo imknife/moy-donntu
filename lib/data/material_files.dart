@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -27,11 +28,28 @@ class MaterialFile {
 abstract class MaterialFiles {
   Future<({String name, String path, int? size})?> pick();
   Future<({String name, Uint8List bytes})?> read();
+  Future<String?> photo({required bool camera, Set<String> keep = const {}});
   Future<void> open(String path, String name);
   Future<void> delete(String path);
 }
 
 class PlatformMaterialFiles implements MaterialFiles {
+  static const _native = MethodChannel('ru.donntu.schedule/native');
+
+  @override
+  Future<String?> photo({required bool camera, Set<String> keep = const {}}) async {
+    final taken = camera ? await _native.invokeMethod<String>('takePhoto') : (await FilePicker.pickFile(type: FileType.image))?.path;
+    if (taken == null) return null;
+    final dir = Directory('${(await getApplicationDocumentsDirectory()).path}${Platform.pathSeparator}sheets');
+    await dir.create(recursive: true);
+    await for (final old in dir.list()) {
+      if (old is File && !keep.contains(old.path)) await old.delete();
+    }
+    final target = await File(taken).copy('${dir.path}${Platform.pathSeparator}${DateTime.now().millisecondsSinceEpoch}.jpg');
+    if (camera) await File(taken).delete();
+    return target.path;
+  }
+
   @override
   Future<({String name, String path, int? size})?> pick() async {
     final file = await FilePicker.pickFile();

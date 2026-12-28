@@ -1,7 +1,7 @@
 name: flutter_lab
 description: "Мой ДонНТУ: неофициальное приложение с расписанием ДонНТУ"
 publish_to: 'none'
-version: 1.0.0+22
+version: 1.0.0+23
 
 environment:
   sdk: ^3.13.7
@@ -30,6 +30,7 @@ flutter:
     - assets/seed/teachers.json
     - assets/seed/seed-meta.json
     - assets/seed/session.json
+    - assets/seed/plans.json
   fonts:
     - family: LucideSubset
       fonts:

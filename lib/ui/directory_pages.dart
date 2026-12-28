@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/specs.dart';
 import '../data/store.dart';
+import '../domain/campus_places.dart';
 import '../domain/directory.dart';
 import '../domain/models.dart';
 import '../domain/room_display.dart';
@@ -142,7 +143,7 @@ class _SearchPageState extends State<SearchPage> {
           row: (i) => MenuRow(
             icon: 'room',
             title: 'Аудитория ${hits[i].label}',
-            detail: 'Корпус ${hits[i].building}${hits[i].floor != null && hits[i].floor != 0 ? ' · ${hits[i].floor} этаж' : ''}',
+            detail: 'Корпус ${hits[i].building}${(floorOf(hits[i].label) ?? 0) > 0 ? ' · ${floorOf(hits[i].label)} этаж' : ''}',
             onTap: () => _go(RecentSearch('Аудитория ${hits[i].label}', 'room', {'room': hits[i].label, 'date': date})),
           ),
         );
@@ -180,7 +181,7 @@ class FreeRoomGrid extends StatelessWidget {
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   SizedBox(width: scaled(context, 52), height: 44, child: Align(alignment: Alignment.centerLeft, child: Text(floorLabel(floor), maxLines: 1, style: T.micro.copyWith(color: c.muted)))),
                   const SizedBox(width: 6),
-                  Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: [for (final r in rooms) if (r.building == buildings[i] && r.floor == floor) _cell(context, r)])),
+                  Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: [for (final r in rooms) if (r.building == buildings[i] && floorOf(r.label) == floor) _cell(context, r)])),
                 ]),
               ),
           ],
@@ -213,7 +214,7 @@ class FreeRoomGrid extends StatelessWidget {
     );
   }
 
-  List<int?> _floors(int building) => {for (final r in rooms) if (r.building == building) r.floor}.toList()..sort((a, b) => (a ?? 99) - (b ?? 99));
+  List<int?> _floors(int building) => {for (final r in rooms) if (r.building == building) floorOf(r.label)}.toList()..sort((a, b) => (a ?? 99) - (b ?? 99));
 }
 
 String floorLabel(int? floor) => switch (floor) {
@@ -496,11 +497,12 @@ class _RoomPageState extends State<RoomPage> {
         final agenda = roomAgenda(roomSlots(bellsForDay(defaultBells, isoDay(_date)), grouped));
         final status = data.known && isToday ? roomStatus(data.busy, minute) : null;
         final building = data.room?.building;
-        final cabinet = cabinetOf(data.room?.room, data.room?.floor);
+        final floor = floorOf(widget.room);
+        final kind = roomKind(widget.room);
+        final here = officesIn(widget.room);
         final place = [
           building != null ? 'Корпус $building' : 'Корпус уточняется',
-          if (data.room?.floor != null) data.room!.floor == 0 ? 'цокольный этаж' : '${data.room!.floor} этаж',
-          if (cabinet != null) 'кабинет $cabinet',
+          if (floor != null) floorTitle(floor).toLowerCase(),
         ].join(' · ');
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
@@ -515,6 +517,7 @@ class _RoomPageState extends State<RoomPage> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(place, style: T.subject.copyWith(color: c.text, fontSize: 16)),
+                if (kind != null || here.isNotEmpty) Text([?kind, for (final o in here) o.title].join(' · '), style: T.caption.copyWith(color: c.muted)),
                 if (status != null)
                   Row(children: [
                     Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: status.busy ? c.axis : c.link)),
@@ -567,7 +570,7 @@ class _RoomPageState extends State<RoomPage> {
                       ),
                   },
               ],
-              if (building != null && app.features.value.campus) ...[const VGap(8), PrimaryButton(label: 'Корпус на карте', secondary: true, onTap: () => context.open('campus', {'building': '$building'}))],
+              if (anyBuilding(building) != null) ...[const VGap(8), PrimaryButton(label: 'Как пройти', secondary: true, onTap: () => context.open('campus', {'to': widget.room}))],
             ]),
           ),
         ]);

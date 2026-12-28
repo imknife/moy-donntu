@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 
@@ -7,7 +9,6 @@ import '../data/session_items.dart';
 import '../domain/attendance.dart';
 import '../domain/deadline.dart';
 import '../domain/models.dart';
-import '../domain/notices.dart';
 import '../domain/now_card.dart';
 import '../domain/planned.dart' show sessionKinds;
 import '../domain/schedule.dart';
@@ -27,7 +28,6 @@ import 'derived.dart';
 import 'exam_day.dart';
 import 'fox.dart';
 import 'gift_sheet.dart';
-import 'icon_pad.dart';
 import 'icons.dart';
 import 'lesson_card.dart';
 import 'lesson_route.dart';
@@ -36,11 +36,13 @@ import 'results_page.dart';
 import 'scope.dart';
 import 'season_sky.dart';
 import 'session_page.dart';
-import 'settings_group.dart';
 import 'theme.dart';
 import 'widgets.dart' show scaled;
 import 'type_settings.dart';
 import 'year_entry.dart';
+
+const double _dateHeight = 72;
+const double _headerGap = 14;
 
 class OverviewTab extends StatefulWidget {
   const OverviewTab({super.key});
@@ -91,8 +93,9 @@ class _OverviewTabState extends State<OverviewTab> {
       ),
     );
     return Stack(children: [
-      if (context.pal.season != Season.none) Positioned.fill(child: SeasonSky(shift: _scrolled, shown: _front)),
+      if (context.pal.season != Season.none) Positioned.fill(child: SeasonSky(shift: _scrolled, shown: _front, ground: _headerHeight(context))),
       Positioned.fill(key: const ValueKey('overview'), child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: body)),
+      Positioned(top: 0, left: 0, right: 0, height: MediaQuery.paddingOf(context).top, child: _TopVeil(scrolled: _scrolled, from: _headerHeight(context))),
     ]);
   }
 
@@ -120,86 +123,91 @@ class _OverviewTabState extends State<OverviewTab> {
     final rest = [for (final x in session) if (!hero || !identical(x.lesson, exam.lesson)) x];
     final waiting = model == null || teacher ? const <SessionItem>[] : _waiting(app, model, today, minute);
     final card = model == null ? null : nowCardModel(items: items, minute: minute.toDouble(), today: true, dayOffName: holiday);
-    final after = card == null ? null : _lessonAfter(card, items);
     final changes = model == null || teacher ? const <LessonChange>[] : visibleChanges(model.pkg, app.clock.now(), model.subgroup);
     final deadlines = app.store.deadlines.value;
     final openList = [for (final d in deadlines) if (d.done == settlingDeadlines.contains(d.id)) d.copyWith(done: false)]..sort(deadlineOrder);
     final actual = {for (final d in deadlines) d.id: d};
     final active = deadlines.where((d) => !d.done).length;
     final overdue = overdueDeadlines(deadlines, today, minute);
+    final pending = card == null || !onToday ? const <DayLesson>[] : _lessonsAfter(card, items);
+    final ahead = onToday ? _agenda(context, waiting: waiting.take(3).toList(), session: [for (final x in rest) if (!sameDay(x.date, today) || !pending.any((p) => p.key == x.lesson.key)) x], deadlines: openList, actual: actual, today: today, minute: minute) : const <Widget>[];
+    final misses = model == null || teacher ? null : missesOf(app).total;
     Widget action(String label, String icon, String route) => Tap(
           label: label,
           onTap: () => context.open(route),
           child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon(icon, size: 22, color: pal.text))),
         );
-    return RefreshIndicator(
-      onRefresh: app.refreshAll,
-      color: pal.link,
-      child: ListView(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.paddingOf(context).bottom),
-        children: [
-          if (pal.season == Season.newYear) const SizedBox(height: garlandRoom),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: _DateBlock(date: today))),
-              Transform.translate(offset: const Offset(11, 0), child: Row(children: [const GiftButton(), action('Поиск', 'search', 'search'), const NoticeBell()])),
-            ],
-          ),
-          if (sel.group.isEmpty && !teacher) Padding(padding: const EdgeInsets.only(top: 12), child: PrimaryButton(label: 'Выбрать группу', onTap: () => context.open('groups'))),
-          if (model != null) ...[
-            const SizedBox(height: 12),
-            _DayStrip(model: model, today: today, selected: shown, onSelect: (d) => _day.value = sameDay(d, today) ? null : d),
-          ],
-          if (hero) ...[const SizedBox(height: 12), if (near && !teacher) ExamDayCard(item: exam, today: today, minute: minute) else SessionHero(item: exam, today: today, study: true)],
-          if (waiting.isNotEmpty) ...[
-            const _Label('Как прошло'),
-            _Island(children: [
-              for (final x in waiting.take(3))
-                _MoreRow(icon: 'result', title: x.lesson.lesson.subject, detail: 'Записать ${x.lesson.lesson.kind == 'credit' ? 'зачёт' : 'оценку'}', onTap: () => askResult(context, subject: x.lesson.lesson.subject, kind: x.lesson.lesson.kind)),
-            ]),
-          ],
-          if (model != null && card != null && onToday && (exam == null || routine)) ...[
-            const SizedBox(height: 12),
-            NowCard(model: card, date: today, group: sel.group, subgroup: sel.subgroup, names: app.names, teacher: teacher),
-            if (after != null) ...[
-              const _Label('Дальше'),
-              _Island(children: [_NextRow(lesson: after, date: today, group: sel.group, subgroup: sel.subgroup, teacher: teacher)]),
-            ],
-          ],
-          if (model != null && !onToday) Arrive(key: ValueKey(shown), child: _DayList(model: model, date: shown, group: sel.group, subgroup: sel.subgroup, teacher: teacher)),
-          if (rest.isNotEmpty) ...[
-            _Label('Сессия', action: 'Вся', onAction: () => context.open('session')),
-            _Island(children: [for (final x in rest.take(3)) _SessionRow(item: x)]),
-          ],
-          const _Label('Дедлайны'),
-          _Island(children: [
-            if (openList.isEmpty)
-              _MoreRow(icon: 'deadline', title: 'Дедлайнов нет', detail: 'Добавить срок сдачи', onTap: () => showDeadlineSheet(context))
-            else ...[
-              for (final d in openList.take(3)) DeadlineRow(key: ValueKey(d.id), item: actual[d.id]!, today: today, minute: minute),
-              _MoreRow(
-                icon: 'deadline',
-                title: 'Все дедлайны',
-                detail: '$active ${plural(active, 'активный', 'активных', 'активных')}${overdue > 0 ? ' · просрочено $overdue' : ''}',
-                onTap: () => context.open('deadlines'),
+    return LayoutBuilder(
+      builder: (context, box) => RefreshIndicator(
+        onRefresh: app.refreshAll,
+        color: pal.link,
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            SizedBox(
+              height: _headerHeight(context),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(20, pal.season == Season.newYear ? garlandRoom : 0, 16, _headerGap),
+                child: Row(children: [
+                  Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: _DateBlock(date: today))),
+                  Transform.translate(offset: const Offset(11, 0), child: Row(children: [const GiftButton(), action('Поиск', 'search', 'search'), const NoticeBell()])),
+                ]),
               ),
-            ],
-          ]),
-          if (model != null && !teacher) ...[
-            const _Label('Посещение'),
-            _Island(children: [_MoreRow(icon: 'check', title: 'Мои пропуски', count: missesOf(app).total, counted: missesLabel, onTap: () => context.open('attendance'))]),
+            ),
+            PhysicalModel(
+              color: pal.surface,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              child: Container(
+              constraints: BoxConstraints(minHeight: max(0, box.maxHeight - _headerHeight(context))),
+              padding: EdgeInsets.only(top: 12, bottom: 16 + MediaQuery.paddingOf(context).bottom),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (sel.group.isEmpty && !teacher) Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 0), child: PrimaryButton(label: 'Выбрать группу', onTap: () => context.open('groups'))),
+                if (model != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: _DayStrip(model: model, today: today, selected: shown, onSelect: (d) => _day.value = sameDay(d, today) ? null : d)),
+                if (hero) near && !teacher ? ExamDayCard(item: exam, today: today, minute: minute) : SessionHero(item: exam, today: today, study: true),
+                if (model != null && card != null && onToday && (exam == null || routine)) NowCard(model: card, date: today, group: sel.group, subgroup: sel.subgroup, names: app.names, teacher: teacher),
+                if (pending.isNotEmpty) ...[
+                  const _Head('Дальше'),
+                  for (final x in pending) _LessonLine(lesson: x, date: today, group: sel.group, subgroup: sel.subgroup, teacher: teacher),
+                ],
+                if (model != null && !onToday) Arrive(key: ValueKey(shown), child: _DayList(model: model, date: shown, group: sel.group, subgroup: sel.subgroup, teacher: teacher)),
+                if (ahead.isNotEmpty) ...[
+                  _Head('Ближайшее', action: rest.isEmpty ? null : 'Вся сессия', onAction: () => context.open('session')),
+                  ...ahead,
+                ],
+                const _Rule(),
+                _FactLine(
+                  title: 'Дедлайны',
+                  value: active == 0 ? 'Добавить' : '$active ${plural(active, 'активный', 'активных', 'активных')}${overdue > 0 ? ', просрочено $overdue' : ''}',
+                  onTap: () => active == 0 && deadlines.isEmpty ? showDeadlineSheet(context) : context.open('deadlines'),
+                ),
+                if (teacher) _FactLine(title: 'Журнал', value: 'Группы', onTap: () => context.open('journal')),
+                if (misses != null) _FactLine(title: 'Мои пропуски', count: misses, onTap: () => context.open('attendance')),
+                if (changes.isNotEmpty) _FactLine(title: 'Изменения в расписании', count: changes.length, onTap: () => context.open('changes')),
+                if (!teacher) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: YearCard()),
+                const _Rule(),
+                const QuickActions(),
+              ]),
+              ),
+            ),
           ],
-          if (!teacher) const YearCard(),
-          _Label('Быстрые действия', action: 'Изменить', onAction: () => showQuickEditor(context)),
-          const QuickActions(),
-          if (changes.isNotEmpty) ...[
-            const _Label('Изменения'),
-            _Island(children: [for (final ch in changes.take(3)) _ChangeRow(change: ch, onTap: () => context.open('changes'))]),
-          ],
-        ],
+        ),
       ),
     );
+  }
+
+  double _headerHeight(BuildContext context) => (context.pal.season == Season.newYear ? garlandRoom : 0) + _dateHeight * min(1.5, scaled(context, 1)) + _headerGap;
+
+  List<Widget> _agenda(BuildContext context, {required List<SessionItem> waiting, required List<SessionItem> session, required List<Deadline> deadlines, required Map<String, Deadline> actual, required DateTime today, required int minute}) {
+    final entries = <({DateTime date, int minute, Widget Function(Widget lead) row})>[
+      for (final x in waiting) (date: x.date, minute: x.lesson.bell.startMinutes, row: (lead) => _WaitingLine(lead: lead, item: x)),
+      for (final x in session) (date: x.date, minute: x.lesson.bell.startMinutes, row: (lead) => _SessionLine(lead: lead, item: x)),
+      for (final d in deadlines) (date: d.dueDate ?? today, minute: d.dueMinute, row: (lead) => DeadlineRow(key: ValueKey(d.id), item: actual[d.id]!, today: today, minute: minute, lead: lead)),
+    ]..sort((a, b) => a.date != b.date ? a.date.compareTo(b.date) : a.minute.compareTo(b.minute));
+    DateTime? last;
+    return [
+      for (final e in entries.take(waiting.length + 5))
+        e.row(_DateLead(date: last == e.date ? null : last = e.date, today: today)),
+    ];
   }
 
   List<SessionItem> _waiting(AppController app, ScheduleModel model, DateTime today, int minute) {
@@ -210,17 +218,26 @@ class _OverviewTabState extends State<OverviewTab> {
     ];
   }
 
-  DayLesson? _lessonAfter(NowCardModel card, List<DayLesson> items) {
-    if (card.kind == NowCardKind.live) return card.nextLesson;
+  List<DayLesson> _lessonsAfter(NowCardModel card, List<DayLesson> items) {
     final lesson = card.lesson;
-    if (lesson == null) return null;
-    final index = items.indexOf(lesson);
-    for (var i = index + 1; i < items.length; i++) {
-      if (items[i].num != lesson.num) return items[i];
-    }
-    return null;
+    if (lesson == null) return const [];
+    final seen = {lesson.num};
+    return [for (final x in items) if (x.bell.startMinutes > lesson.bell.startMinutes && seen.add(x.num)) x];
   }
+}
 
+class _TopVeil extends StatelessWidget {
+  const _TopVeil({required this.scrolled, required this.from});
+  final ValueNotifier<double> scrolled;
+  final double from;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: AnimatedBuilder(
+          animation: scrolled,
+          builder: (context, _) => ColoredBox(color: context.pal.surface.withValues(alpha: ((scrolled.value - from + 28) / 28).clamp(0.0, 1.0)), child: const SizedBox.expand()),
+        ),
+      );
 }
 
 class GiftButton extends StatelessWidget {
@@ -251,15 +268,15 @@ class _DayStrip extends StatelessWidget {
     final c = context.pal;
     final shape = BorderRadius.circular(14);
     Widget card(Color color, {Color edge = Colors.transparent}) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3),
+          padding: const EdgeInsets.symmetric(horizontal: 2),
           child: DecoratedBox(decoration: BoxDecoration(color: color, borderRadius: shape, border: Border.all(color: edge)), child: const SizedBox.expand()),
         );
     return LayoutBuilder(
       builder: (context, box) => SizedOverflowRow(
-        width: box.maxWidth + 6,
+        width: box.maxWidth,
         child: WeekSlide(
           selected: selected,
-          under: (context, day) => card(c.surface, edge: sameDay(day, today) && !sameDay(day, selected) ? c.link : Colors.transparent),
+          under: (context, day) => card(Colors.transparent, edge: sameDay(day, today) && !sameDay(day, selected) ? c.link : Colors.transparent),
           plate: card(c.dayOn),
           cell: (context, day, glow) {
             final sel = glow > 0.5;
@@ -312,16 +329,11 @@ class _DayList extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Label('${dayNames[isoDay(date)]}, ${formatDayDate(date)}${items.isEmpty ? '' : ' · ${pluralLessons(pairsCount(items))}'}'),
+        _Head('${dayNames[isoDay(date)]}, ${formatDayDate(date)}'),
         if (items.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: surfaceDecoration(c, groupRadius),
-            child: Text(dayOff(model.pkg, date) ?? 'Свободный день', style: T.body.copyWith(color: c.muted)),
-          )
+          Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 8), child: Text(dayOff(model.pkg, date) ?? 'Свободный день', style: T.body.copyWith(color: c.muted)))
         else
-          _Island(children: [for (final it in items) _NextRow(lesson: it, date: date, group: group, subgroup: subgroup, teacher: teacher)]),
+          for (final it in items) _LessonLine(lesson: it, date: date, group: group, subgroup: subgroup, teacher: teacher),
       ],
     );
   }
@@ -335,7 +347,7 @@ class _DateBlock extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.pal;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.only(top: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -358,8 +370,8 @@ class _DateBlock extends StatelessWidget {
   }
 }
 
-class _Label extends StatelessWidget {
-  const _Label(this.text, {this.action, this.onAction});
+class _Head extends StatelessWidget {
+  const _Head(this.text, {this.action, this.onAction});
   final String text;
   final String? action;
   final VoidCallback? onAction;
@@ -367,44 +379,109 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    const room = EdgeInsets.only(top: 18, bottom: 8);
-    return Row(
-      children: [
-        Expanded(child: Padding(padding: room, child: Text(TypeSettings.caps(text), style: T.sectionLabel.copyWith(color: c.muted)))),
-        if (action != null && onAction != null)
-          Tap(
-            label: action!,
-            onTap: onAction!,
-            child: Padding(padding: room, child: Text(action!, style: T.captionSemi.copyWith(color: c.link))),
-          ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 8, 0),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(children: [
+          Expanded(child: Text(text.cased, style: T.heading.copyWith(color: c.text))),
+          if (action != null && onAction != null)
+            Tap(
+              label: action!,
+              onTap: onAction!,
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13), child: Text(action!.cased, style: T.captionSemi.copyWith(color: c.link))),
+            ),
+        ]),
+      ),
     );
   }
 }
 
-class _Island extends StatelessWidget {
-  const _Island({required this.children});
-  final List<Widget> children;
+class _Rule extends StatelessWidget {
+  const _Rule();
+
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 6), child: Container(height: 1, color: context.pal.hairline));
+}
+
+double _leadWidth(BuildContext context) => scaled(context, 54).clamp(54, 84);
+
+class _DateLead extends StatelessWidget {
+  const _DateLead({required this.date, required this.today});
+  final DateTime? date;
+  final DateTime today;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    final rows = <Widget>[];
-    for (var i = 0; i < children.length; i++) {
-      if (i > 0) rows.add(Divider(height: 1, thickness: 1, color: c.hairline));
-      rows.add(children[i]);
-    }
-    return Container(
-      width: double.infinity,
-      clipBehavior: Clip.antiAlias,
-      decoration: surfaceDecoration(c, groupRadius),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
+    final day = date;
+    return SizedBox(
+      width: _leadWidth(context),
+      child: day == null
+          ? null
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('${day.day}', style: T.subject.copyWith(fontWeight: FontWeight.w600, color: sameDay(day, today) ? c.link : c.text)),
+                  Text(monthsGenitive[day.month - 1].substring(0, 3), style: T.micro.copyWith(color: sameDay(day, today) ? c.link : c.muted)),
+                ]),
+              ),
+            ),
     );
   }
 }
 
-class _NextRow extends StatelessWidget {
-  const _NextRow({required this.lesson, required this.date, required this.group, required this.subgroup, required this.teacher});
+class _AgendaLine extends StatelessWidget {
+  const _AgendaLine({required this.lead, required this.title, required this.detail, required this.onTap});
+  final Widget lead;
+  final String title;
+  final Widget detail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    return Tap(
+      label: title,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          lead,
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, maxLines: 3, overflow: TextOverflow.ellipsis, style: T.subject.copyWith(color: c.text)),
+              const SizedBox(height: 2),
+              detail,
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _KindLine extends StatelessWidget {
+  const _KindLine({required this.kind, required this.parts});
+  final String kind;
+  final List<String> parts;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    final base = T.caption.copyWith(color: c.muted);
+    return Text.rich(TextSpan(style: base, children: [
+      TextSpan(text: kindLabel[kind] ?? '', style: base.copyWith(fontWeight: FontWeight.w600, color: c.kindTone(kind)?.$1 ?? c.text)),
+      for (final p in parts) TextSpan(text: ', $p'),
+    ]));
+  }
+}
+
+class _LessonLine extends StatelessWidget {
+  const _LessonLine({required this.lesson, required this.date, required this.group, required this.subgroup, required this.teacher});
   final DayLesson lesson;
   final DateTime date;
   final String group;
@@ -414,132 +491,82 @@ class _NextRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    return Tap(
-      label: '${shortTime(lesson.bell.start)}, ${lesson.lesson.subject}',
+    final rooms = roomsLabel(lesson.lesson);
+    return _AgendaLine(
+      lead: SizedBox(
+        width: _leadWidth(context),
+        child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Padding(padding: const EdgeInsets.only(right: 8), child: Text(shortTime(lesson.bell.start), maxLines: 1, softWrap: false, style: T.subject.copyWith(color: c.muted)))),
+      ),
+      title: shownSubject(context.app.store.subjects.value, lesson.lesson.subject),
+      detail: _KindLine(kind: lesson.lesson.kind, parts: [if (rooms != noRoomLabel) 'ауд. $rooms']),
       onTap: () {
         final (g, s) = _lessonTarget(lesson, teacher, group, subgroup);
         openLesson(context, date: date, group: g, subgroup: s, key: lesson.key, slot: lesson.num);
       },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(width: scaled(context, 48).clamp(48, 64), child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(shortTime(lesson.bell.start), maxLines: 1, softWrap: false, style: T.bodyLink.copyWith(height: 20 / 15, color: c.muted)))),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(shownSubject(context.app.store.subjects.value, lesson.lesson.subject), maxLines: 3, overflow: TextOverflow.ellipsis, style: T.subject.copyWith(color: c.text)),
-                  const SizedBox(height: 4),
-                  Align(alignment: Alignment.centerLeft, child: KindChip(kind: lesson.lesson.kind, solid: true)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
 
-class _SessionRow extends StatelessWidget {
-  const _SessionRow({required this.item});
+class _SessionLine extends StatelessWidget {
+  const _SessionLine({required this.lead, required this.item});
+  final Widget lead;
   final SessionItem item;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.pal;
     final lesson = item.lesson.lesson;
-    return Tap(
-      label: '${lesson.subject}, ${sessionWhen(item)}',
+    final rooms = roomsLabel(lesson);
+    return _AgendaLine(
+      lead: lead,
+      title: lesson.subject,
+      detail: _KindLine(kind: lesson.kind, parts: ['${dayShort[isoDay(item.date)].toLowerCase()} в ${shortTime(item.lesson.bell.start)}', if (rooms != noRoomLabel) 'ауд. $rooms']),
       onTap: () => openPreparation(context, item),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(lesson.subject, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.subject.copyWith(color: c.text)),
-          const SizedBox(height: 4),
-          Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            KindChip(kind: lesson.kind, solid: true),
-            Text(sessionWhen(item), style: T.caption.copyWith(color: c.muted)),
-            if (roomsLabel(lesson) != noRoomLabel) Text('ауд. ${roomsLabel(lesson)}', style: T.caption.copyWith(color: c.muted)),
-          ]),
-        ]),
-      ),
     );
   }
 }
 
-class _ChangeRow extends StatelessWidget {
-  const _ChangeRow({required this.change, required this.onTap});
-  final LessonChange change;
-  final VoidCallback onTap;
+class _WaitingLine extends StatelessWidget {
+  const _WaitingLine({required this.lead, required this.item});
+  final Widget lead;
+  final SessionItem item;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.pal;
-    final (verb, tail) = changeVerb(change);
-    final base = T.bodyLink.copyWith(fontWeight: FontWeight.w400, height: 20 / 15, color: c.text);
-    return Tap(
-      onTap: onTap,
-      label: '${change.subject}, $verb$tail',
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 52),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Text.rich(
-              TextSpan(style: base, children: [
-                TextSpan(text: '${change.subject} в ${dayShort[change.day].toLowerCase()} '),
-                TextSpan(text: verb, style: base.copyWith(fontWeight: FontWeight.w500, color: c.link)),
-                TextSpan(text: tail),
-              ]),
-            ),
-          ),
-        ),
-      ),
+    final lesson = item.lesson.lesson;
+    return _AgendaLine(
+      lead: lead,
+      title: lesson.subject,
+      detail: Text('Записать ${lesson.kind == 'credit' ? 'зачёт' : 'оценку'}', style: T.captionSemi.copyWith(color: context.pal.link)),
+      onTap: () => askResult(context, subject: lesson.subject, kind: lesson.kind),
     );
   }
 }
 
-class _MoreRow extends StatelessWidget {
-  const _MoreRow({required this.icon, required this.title, this.detail, this.count = 0, this.counted, required this.onTap});
-  final String icon;
+class _FactLine extends StatelessWidget {
+  const _FactLine({required this.title, required this.onTap, this.value = '', this.count});
   final String title;
-  final String? detail;
-  final int count;
-  final String Function(int count)? counted;
+  final String value;
+  final int? count;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
+    final style = T.subject.copyWith(color: c.muted);
     return Tap(
+      label: title,
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 52),
+        constraints: const BoxConstraints(minHeight: 48),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: Row(
-            children: [
-              IconPad(icon),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.subject.copyWith(fontSize: 16, height: 20 / 16, color: c.text)),
-                    if (counted != null) LiveNumber(value: count, format: (v) => counted!(v.round()), maxLines: 1, overflow: TextOverflow.ellipsis, style: T.caption.copyWith(height: 16 / 13, color: c.muted)),
-                    if (detail != null) Text(detail!, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.caption.copyWith(height: 16 / 13, color: c.muted)),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              AppIcon('chevron', size: 16, color: c.muted),
-            ],
-          ),
+          padding: const EdgeInsets.fromLTRB(20, 8, 16, 8),
+          child: Row(children: [
+            Expanded(child: Text(title.cased, style: T.subject.copyWith(color: c.text))),
+            const SizedBox(width: 12),
+            if (count == null) ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.5), child: Text(value, textAlign: TextAlign.end, style: style)) else LiveNumber(value: count!, format: (v) => '${v.round()}', style: style),
+            const SizedBox(width: 6),
+            AppIcon('chevron', size: 16, color: c.muted),
+          ]),
         ),
       ),
     );
@@ -577,13 +604,13 @@ class NowCard extends StatelessWidget {
     final countdown = _countdown;
     final body = Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: surfaceDecoration(c, groupRadius),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (lesson != null) ...[
-            Text(shownSubject(context.app.store.subjects.value, lesson.lesson.subject), maxLines: 3, overflow: TextOverflow.ellipsis, style: base),
+            if (countdown != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(countdown, style: T.display.copyWith(fontSize: 30, height: 36 / 30, color: c.text))),
+            Text(shownSubject(context.app.store.subjects.value, lesson.lesson.subject), maxLines: 3, overflow: TextOverflow.ellipsis, style: T.heading.copyWith(color: c.text)),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
               KindChip(kind: lesson.lesson.kind, solid: true),
@@ -594,7 +621,6 @@ class NowCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 12),
                 child: LiveBar(value: done, color: c.kindTone(lesson.lesson.kind)?.$1 ?? c.link, track: c.track),
               ),
-            if (countdown != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(countdown, style: T.captionSemi.copyWith(color: c.link))),
             if (!teacher && context.app.store.prefs.value.markButtons) MarkRow(app: context.app, date: date, lesson: lesson, padding: const EdgeInsets.only(top: 4)),
           ] else
             Row(children: [

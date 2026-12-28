@@ -65,6 +65,11 @@ class FakeFiles implements MaterialFiles {
   @override
   Future<({String name, Uint8List bytes})?> read() async => content;
 
+  String? sheet;
+
+  @override
+  Future<String?> photo({required bool camera, Set<String> keep = const {}}) async => sheet;
+
   @override
   Future<void> open(String path, String name) async => opened.add(name);
 

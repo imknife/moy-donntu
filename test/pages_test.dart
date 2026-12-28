@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_lab/data/store.dart';
+import 'package:flutter_lab/ui/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -26,9 +27,11 @@ void main() {
     expect(find.text('Пятница'), findsOneWidget);
     expect(find.textContaining('Осталось'), findsOneWidget);
     expect(find.textContaining('Алгоритмы и структуры данных'), findsWidgets);
-    expect(find.textContaining('ауд.'), findsOneWidget);
-    expect(find.text('ДАЛЬШЕ'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('БЫСТРЫЕ ДЕЙСТВИЯ'), 300);
+    expect(find.textContaining('ауд.'), findsWidgets);
+    expect(find.text('Дальше'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Аудитории'), 300);
+    expect(find.text('Дедлайны'), findsOneWidget);
+    expect(find.byType(SurfaceCard), findsNothing);
     expect(find.text('Нагрузка недели'), findsNothing);
     expect(find.text('Студенческий билет'), findsNothing);
     expect(find.text('НА СЕГОДНЯ'), findsNothing);

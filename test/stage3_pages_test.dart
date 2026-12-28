@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_lab/data/ace_client.dart';
 import 'package:flutter_lab/data/records.dart';
 import 'package:flutter_lab/data/secret_store.dart';
-import 'package:flutter_lab/domain/brand.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -227,57 +226,15 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('карта кампуса закрыта флагом и открывается, когда он включён', (tester) async {
-    final c = await makeController(group: 'ПИ-25а', subgroup: 1);
-    await pumpApp(tester, c);
-    await go(tester, '/campus');
-    expect(find.text('Страница не найдена'), findsWidgets);
-    tester.state<NavigatorState>(find.byType(Navigator).first).pop();
-    await tester.pumpAndSettle();
-    c.features.value = const Features(campus: true);
-    await go(tester, '/campus?building=4');
-    expect(find.text('Корпус 4'), findsWidgets);
-    expect(find.text('ул. Кобозева, 17, Донецк'), findsOneWidget);
-    await unmount(tester);
-  });
-
-  testWidgets('карта кампуса: маршрут между корпусами и время в пути', (tester) async {
-    final c = await makeController(group: 'ПИ-25а', subgroup: 1);
-    c.features.value = const Features(campus: true);
-    await pumpApp(tester, c);
-    await go(tester, '/campus?from=4&to=1');
-    expect(find.textContaining('мин пешком'), findsOneWidget);
-    expect(find.text('Маршрут в Яндекс Картах'), findsOneWidget);
-    await tester.tap(find.byTooltip('Убрать маршрут').evaluate().isEmpty ? find.bySemanticsLabel('Убрать маршрут') : find.byTooltip('Убрать маршрут'));
-    await tester.pumpAndSettle();
-    await unmount(tester);
-  });
-
-  testWidgets('карта кампуса: поиск аудитории и выбор корпуса', (tester) async {
-    final c = await makeController(group: 'ПИ-25а', subgroup: 1);
-    c.features.value = const Features(campus: true);
-    await pumpApp(tester, c);
-    await go(tester, '/campus');
-    await tester.enterText(find.byType(TextField), '8.705');
-    await tester.pumpAndSettle();
-    expect(find.text('ауд. 8.705'), findsOneWidget);
-    await tester.tap(find.text('Корпус 8').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Аудитория 8.705'), findsOneWidget);
-    expect(find.text('Маршрут сюда'), findsOneWidget);
-    await unmount(tester);
-  });
-
   testWidgets('страница пары: кнопки «Файлы» и «Корпус»', (tester) async {
     final c = await makeController(group: 'ПИ-25а', subgroup: 1);
-    c.features.value = const Features(campus: true);
     await pumpApp(tester, c);
     await go(tester, '/lesson?date=2026-10-23&group=ПИ-25а&sub=1&slot=2&key=2-0-Алгоритмы и структуры данных');
     expect(find.text('Файлы'), findsOneWidget);
     expect(find.text('Корпус'), findsOneWidget);
     await tester.tap(find.text('Корпус'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Корпус 8'), findsWidgets);
+    expect(find.textContaining('корпус 8'), findsWidgets);
     await unmount(tester);
   });
 

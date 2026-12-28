@@ -37,17 +37,25 @@ const _hues = <String, Hue>{
   'file': Hue.indigo,
   'sun': Hue.amber,
   'search': Hue.blue,
+  'send': Hue.blue,
+  'phone': Hue.green,
+  'mail': Hue.indigo,
+  'wallet': Hue.green,
+  'bed': Hue.violet,
+  'compass': Hue.red,
+  'food': Hue.amber,
+  'walk': Hue.green,
 };
 
 (Color, Color) iconPair(Pal c, String icon) {
   final tone = c.iconTone;
-  if (tone != null) return (tone, Color.alphaBlend(tone.withValues(alpha: 0.12), c.surface));
+  if (tone != null) return (tone, Color.alphaBlend(tone.withValues(alpha: c.dark ? 0.16 : 0.1), c.surface));
   final hue = _hues[icon];
   return hue == null ? (c.text, c.background) : c.hue(hue);
 }
 
 class IconPad extends StatelessWidget {
-  const IconPad(this.icon, {super.key, this.size = 32, this.iconSize = 18, this.radius = 10, this.colors});
+  const IconPad(this.icon, {super.key, this.size = 36, this.iconSize = 20, this.radius = 10, this.colors});
   final String icon;
   final double size;
   final double iconSize;
@@ -60,7 +68,10 @@ class IconPad extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: pad, borderRadius: rounded(radius)),
+      decoration: BoxDecoration(
+        borderRadius: rounded(radius),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.alphaBlend(color.withValues(alpha: 0.02), pad), Color.alphaBlend(color.withValues(alpha: 0.09), pad)]),
+      ),
       alignment: Alignment.center,
       child: AppIcon(icon, size: iconSize, color: color),
     );

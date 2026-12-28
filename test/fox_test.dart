@@ -145,11 +145,11 @@ void main() {
     expect(pet.depth, 0);
     c.store.setTopics(const [ExamTopic(id: 't', subject: 'А', title: 'Билет', done: true)]);
     await _step(tester, 520);
-    expect(pet.mode, FoxMode.jump);
+    expect(pet.mode, FoxMode.wave);
     await _step(tester, 4000);
     c.store.saveDeadline(const Deadline(id: 'd', title: 'Лаба', due: '2026-12-20', createdAt: '', done: true));
     await _step(tester, 520);
-    expect(pet.mode, FoxMode.jump);
+    expect(pet.mode, FoxMode.wave);
     await _step(tester, 5000);
     c.store.setResult(const ExamResult(subject: 'А', kind: 'exam', mark: 2, date: '2026-12-29'));
     await _step(tester, 700);

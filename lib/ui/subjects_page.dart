@@ -35,8 +35,9 @@ class SubjectsPage extends StatelessWidget {
         return PageScaffold(title: 'Предметы', children: [
           if (names.isEmpty)
             EmptyBox(icon: 'people', title: 'Группа не выбрана', actionLabel: 'Выбрать группу', onAction: () => context.open('groups'))
-          else
-            SettingsGroup(top: 0, children: [
+          else ...[
+            SettingsGroup(top: 0, children: [SettingsRow(icon: 'knowledge', title: 'Предметы по курсам', onTap: () => context.open('plan'))]),
+            SettingsGroup(children: [
               for (final name in names)
                 if (cardOf(cards, name) case final card)
                   SettingsRow(
@@ -55,6 +56,7 @@ class SubjectsPage extends StatelessWidget {
                     onTap: () => showSubjectSheet(context, name),
                   ),
             ]),
+          ],
         ]);
       },
     );

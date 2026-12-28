@@ -432,11 +432,42 @@ class AboutPage extends StatelessWidget {
 class LinksPage extends StatelessWidget {
   const LinksPage({super.key});
 
-  static const _links = [
-    ('Сайт ДонНТУ', 'donntu.ru', 'https://donntu.ru/', 'link'),
-    ('Личный кабинет ACE', 'ace.donntu.ru', 'https://ace.donntu.ru', 'card'),
-    ('Дистанционное обучение', 'donntu.ru/distance-learning', 'https://donntu.ru/distance-learning', 'lecture'),
-    ('Научно-техническая библиотека', 'donntu.ru/library', 'https://donntu.ru/library', 'knowledge'),
+  static const _sections = [
+    ('Университет', [
+      ('Сайт ДонНТУ', 'donntu.ru', 'https://donntu.ru/', 'link'),
+      ('Личный кабинет ACE', 'ace.donntu.ru', 'https://ace.donntu.ru', 'card'),
+      ('Дистанционное обучение', 'donntu.ru/distance-learning', 'https://donntu.ru/distance-learning', 'lecture'),
+      ('Научно-техническая библиотека', 'donntu.ru/library', 'https://donntu.ru/library', 'knowledge'),
+    ]),
+    ('Официальные каналы', [
+      ('Telegram', 'ДонНТУ г. Донецк', 'https://t.me/donetsk_donntu', 'send'),
+      ('MAX', 'ДонНТУ г. Донецк', 'https://max.ru/id9303013012_biz', 'feedback'),
+      ('ВКонтакте', 'vk.com/donetsk.donntu', 'https://vk.com/donetsk.donntu', 'people'),
+    ]),
+    ('Общежитие', [
+      ('Документы об оплате', 'donntu.ru/sveden/paid_edu', 'https://donntu.ru/sveden/paid_edu', 'wallet'),
+      ('Дирекция студгородка', 'ул. Артёма, 131 · +7 (856) 301-03-63', 'tel:+78563010363', 'phone'),
+      ('Общежитие № 5', 'ул. Челюскинцев, 186а · +7 (856) 338-48-11', 'tel:+78563384811', 'phone'),
+      ('Общежитие № 8', 'пр. Б. Хмельницкого, 100 · +7 (856) 338-00-90', 'tel:+78563380090', 'phone'),
+      ('Общежитие № 9', 'ул. Челюскинцев, 184а · +7 (856) 338-46-48', 'tel:+78563384648', 'phone'),
+    ]),
+    ('Telegram факультетов', [
+      ('ФИСП', 'Интеллектуальные системы и программирование', 'https://t.me/ISPstudents', 'send'),
+      ('ФИСТ', 'Информационные системы и технологии', 'https://t.me/ist_donntu', 'send'),
+      ('ФКИТА', 'Компьютерные технологии и автоматика', 'https://t.me/fcita_donntu', 'send'),
+      ('ФИЭР', 'Электроэнергетика и робототехника', 'https://t.me/fier_DonNTU_Donetsk', 'send'),
+      ('ФИМП', 'Интегрированные и мехатронные производства', 'https://t.me/firstFIMP', 'send'),
+      ('ФМТ', 'Металлургия и теплоэнергетика', 'https://t.me/fmt_donntu', 'send'),
+      ('ФННЗ', 'Недропользование и науки о Земле', 'https://t.me/+0RqyLss2ZeRiYTEy', 'send'),
+      ('ГФ', 'Горный факультет', 'https://t.me/+ToSqYAZJoPwyMTc6', 'send'),
+      ('ИЭФ', 'Инженерно-экономический факультет', 'https://t.me/ief_donntu', 'send'),
+      ('Библиотека', 'Новости НТБ', 'https://t.me/BIBLDONNTU', 'send'),
+    ]),
+    ('Поступление', [
+      ('Поступающим', 'Правила приёма и экзамены', 'https://donntu.ru/portal-abiturientov', 'result'),
+      ('Контакты факультетов', 'Телефоны и почта для поступления', 'https://donntu.ru/kontakty-fakultetov-dlya-postupleniya', 'people'),
+      ('Приёмная комиссия', '+7 (949) 352-85-18', 'tel:+79493528518', 'phone'),
+    ]),
   ];
 
   @override
@@ -444,7 +475,10 @@ class LinksPage extends StatelessWidget {
     return GroupedPage(
       title: 'Полезные ссылки',
       children: [
-        SettingsGroup(children: [for (final l in _links) SettingsRow(icon: l.$4, title: l.$1, detail: l.$2, trailing: const SizedBox(width: 0), onTap: () => launchUrl(Uri.parse(l.$3), mode: LaunchMode.externalApplication))]),
+        for (final (title, links) in _sections)
+          SettingsGroup(title: title, top: 12, children: [
+            for (final (name, detail, url, icon) in links) SettingsRow(icon: icon, title: name, detail: detail, trailing: const SizedBox(width: 0), onTap: () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)),
+          ]),
       ],
     );
   }

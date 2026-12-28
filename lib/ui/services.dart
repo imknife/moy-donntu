@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/app_controller.dart';
 import '../domain/brand.dart';
 import '../domain/time_utils.dart';
 import 'common.dart';
@@ -30,18 +31,30 @@ const services = <Service>[
   Service('deadlines', 'deadline', 'Дедлайны', 'Сроки сдачи и напоминания', 'Учёба'),
   Service('notes', 'note', 'Заметки', 'Записи к парам и свои', 'Учёба'),
   Service('load', 'chart', 'Нагрузка недели', 'Пары и часы по дням', 'Учёба'),
-  Service('results', 'result', 'Итог сессии', 'Оценки и средний балл', 'Учёба', isNew: true),
-  Service('attendance', 'check', 'Мои пропуски', 'Был или не был, лимиты по предметам', 'Учёба', isNew: true),
-  Service('subjects', 'lecture', 'Предметы', 'Короткие имена, цвета, лабораторные', 'Учёба', isNew: true),
+  Service('results', 'result', 'Итог сессии', 'Оценки и средний балл', 'Учёба'),
+  Service('attendance', 'check', 'Мои пропуски', 'Был или не был, лимиты по предметам', 'Учёба'),
+  Service('subjects', 'lecture', 'Предметы', 'Короткие имена, цвета, лабораторные', 'Учёба'),
+  Service('plan', 'knowledge', 'Предметы по курсам', 'Экзамены, часы и преподаватели', 'Учёба', isNew: true),
+  Service('academic', 'academic', 'Праздники и график', 'Выходные, сессия и каникулы', 'Учёба', isNew: true),
+  Service('journal', 'checklist', 'Журнал преподавателя', 'Лабораторные, посещения, зачёты', 'Учёба', isNew: true),
   Service('own-lessons', 'plus', 'Свои занятия', 'Кружки, секции, репетиторы', 'Учёба'),
   Service('rooms', 'room', 'Аудитории', 'Свободные сейчас и занятость по дням', 'Кампус'),
   Service('teachers', 'teacher', 'Преподаватели', 'Где и когда ведёт пары', 'Кампус'),
-  Service('campus', 'campus', 'Карта кампуса', 'Корпуса и как их найти', 'Кампус'),
+  Service('campus', 'campus', 'Карта кампуса', 'Корпуса, кабинеты и маршруты', 'Кампус', isNew: true),
+  Service('food', 'food', 'Столовая и буфеты', 'Где поесть и цены', 'Кампус', isNew: true),
   Service('communities', 'people', 'Сообщества', 'Обсуждения групп и кафедр', 'Вместе'),
   Service('polls', 'checklist', 'Опросы', 'Голосования в группе', 'Вместе'),
   Service('compare', 'swap', 'Сравнение', 'Когда оба свободны', 'Вместе'),
-  Service('links', 'link', 'Полезные ссылки', 'Сайт вуза, ACE, библиотека', 'Полезное'),
+  Service('pay', 'wallet', 'Оплата', 'Общежитие и обучение по QR-коду', 'Полезное', isNew: true),
+  Service('admission', 'compass', 'Поступающим', 'Направления, баллы, документы, сроки', 'Полезное', isNew: true),
+  Service('parents', 'people', 'Родителям', 'Учёба, оплата, телефоны', 'Полезное', isNew: true),
+  Service('links', 'link', 'Полезные ссылки', 'Каналы, общежитие, поступление', 'Полезное'),
 ];
+
+List<Service> servicesOf(AppController app) => [
+      for (final s in services)
+        if (serviceVisible(s.route, app.features.value) && (s.route != 'journal' || app.store.prefs.value.activeTeacher.isNotEmpty || app.store.journal.value.classes.isNotEmpty)) s,
+    ];
 
 const serviceSections = ['Учёба', 'Кампус', 'Вместе', 'Полезное'];
 
@@ -70,14 +83,13 @@ class _ServicesTabState extends State<ServicesTab> {
     return GroupedBackground(
       child: SafeArea(
         bottom: false,
-        child: Derived<(Features, List<String>, int)>(
-          listenable: Listenable.merge([app.features, app.store.prefs, app.store.notes]),
-          read: () => (app.features.value, app.store.prefs.value.quickServices, app.store.notes.value.length),
+        child: Derived<(Features, List<String>, int, bool, bool)>(
+          listenable: Listenable.merge([app.features, app.store.prefs, app.store.notes, app.store.journal]),
+          read: () => (app.features.value, app.store.prefs.value.quickServices, app.store.notes.value.length, app.store.prefs.value.activeTeacher.isNotEmpty, app.store.journal.value.classes.isNotEmpty),
           builder: (context, state) {
-            final features = state.$1;
             final favourites = state.$2;
             final noteCount = state.$3;
-            final visible = [for (final s in services) if (serviceVisible(s.route, features)) s];
+            final visible = servicesOf(app);
             final picked = [for (final s in visible) if (favourites.contains(s.route)) s];
             Widget row(Service s) {
               final detail = s.route == 'notes' && noteCount > 0 ? '$noteCount ${plural(noteCount, 'заметка', 'заметки', 'заметок')} на телефоне' : s.detail;

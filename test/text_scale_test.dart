@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_lab/domain/brand.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -25,10 +24,16 @@ const routes = [
   '/note',
   '/settings',
   '/appearance',
-  '/appearance-more',
   '/appearance-theme',
   '/about',
   '/links',
+  '/pay',
+  '/admission',
+  '/directions',
+  '/apply',
+  '/admission-events',
+  '/first-week',
+  '/parents',
   '/search',
   '/bells',
   '/academic',
@@ -49,7 +54,11 @@ const routes = [
   '/student-card',
   '/cabinet',
   '/logout',
-  '/campus?from=4&to=1',
+  '/campus',
+  '/campus?from=4&to=1.213',
+  '/campus?building=8.605',
+  '/building?id=8',
+  '/food',
 ];
 
 Future<List<String>> collectErrors(WidgetTester tester, double scale, Future<void> Function() body) async {
@@ -92,7 +101,6 @@ void main() {
     for (final route in routes) {
       testWidgets('×$scale: $route', (tester) async {
         final c = await makeController(group: 'ПИ-25а', subgroup: 1);
-        c.features.value = const Features(campus: true);
         final errors = await collectErrors(tester, scale, () async {
           await pumpApp(tester, c);
           tester.state<NavigatorState>(find.byType(Navigator).first).pushNamed(route);

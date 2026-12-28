@@ -228,8 +228,6 @@ BoxDecoration surfaceDecoration(Pal c, double radius, [Color? color]) {
   return BoxDecoration(color: color ?? c.surface, borderRadius: BorderRadius.circular(cardRadius(c, radius)));
 }
 
-const softCorner = 1.375;
-
 const roundCorner = 2.0;
 
 double cardRadius(Pal c, double radius) => c.corner <= 1 ? radius : (radius * c.corner).clamp(radius, 28.0);

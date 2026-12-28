@@ -19,9 +19,9 @@ const double petRoom = 38;
 const double _scale = 0.76;
 const double _sink = 46;
 const double _ground = 76;
-const _hideTime = 0.18;
-const _showTime = 0.38;
-const _boutLimit = 14;
+const _hideTime = 0.24;
+const _showTime = 0.6;
+const _boutLimit = 5;
 
 class _Rig extends ChangeNotifier {
   final FoxActor fox = FoxActor(scale: _scale, x: -1);
@@ -201,7 +201,7 @@ class SeasonPetState extends State<SeasonPet> with SingleTickerProviderStateMixi
 
   void _plan([Duration? wait]) {
     _timer?.cancel();
-    if (awake) _timer = Timer(wait ?? Duration(milliseconds: 2600 + _random.nextInt(3200)), _next);
+    if (awake) _timer = Timer(wait ?? Duration(milliseconds: 6000 + _random.nextInt(6000)), _next);
   }
 
   void _run() {
@@ -272,8 +272,8 @@ class SeasonPetState extends State<SeasonPet> with SingleTickerProviderStateMixi
       _greeted = true;
       return _do(const [FoxDo(FoxMode.wave, 1.7)]);
     }
-    if (roll < 46) return _stroll();
-    if (roll < 72) return _do(const [FoxDo(FoxMode.watch, 3.2)]);
+    if (roll < 25) return _stroll();
+    if (roll < 50) return _do(const [FoxDo(FoxMode.watch, 3.2)]);
     if (roll < 90) return _do(const [FoxDo(FoxMode.sit, 5.2)]);
     _do(const [FoxDo(FoxMode.sleep, 6.8)]);
   }
@@ -283,8 +283,8 @@ class SeasonPetState extends State<SeasonPet> with SingleTickerProviderStateMixi
     final to = _width - 36;
     final right = to - _fox.x, left = _fox.x - from;
     final goLeft = right < 70 || (left > 70 && _random.nextBool());
-    final far = min(goLeft ? left : right, 80 + _random.nextDouble() * 170);
-    _do([FoxGo(goLeft ? _fox.x - far : _fox.x + far, run: far > 130)]);
+    final far = min(goLeft ? left : right, 40 + _random.nextDouble() * 60);
+    _do([FoxGo(goLeft ? _fox.x - far : _fox.x + far)]);
   }
 
   void _answer(PetCue cue) {
@@ -292,7 +292,7 @@ class SeasonPetState extends State<SeasonPet> with SingleTickerProviderStateMixi
     _fox.rest = _restMode;
     if (cue == PetCue.failed) return _do(const [FoxDo(FoxMode.sad, 5.2)]);
     _rig.joy = 0.01;
-    _do([const FoxHop(high: 15), if (cue != PetCue.ticket) const FoxHop(high: 20), const FoxDo(FoxMode.wave, 1.4)]);
+    _do(const [FoxDo(FoxMode.wave, 1.8)]);
   }
 
   void _do(List<FoxTask> tasks) {
@@ -332,7 +332,7 @@ class SeasonPetState extends State<SeasonPet> with SingleTickerProviderStateMixi
             if (mounted) unawaited(showGiftSheet(context));
           }
         : null;
-    _do([const FoxHop(high: 15), if (!waits) const FoxDo(FoxMode.wave, 1)]);
+    _do([FoxDo(FoxMode.wave, waits ? 0.5 : 1.6)]);
   }
 
   @override

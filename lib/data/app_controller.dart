@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import '../domain/brand.dart';
 import '../domain/directory.dart';
 import '../domain/models.dart';
 import '../domain/official.dart';
 import '../domain/planned.dart';
+import '../domain/study_plan.dart';
 import '../domain/subject_card.dart';
 import 'ace_client.dart';
 import 'api.dart';
@@ -42,6 +44,8 @@ Features withFeatureOverrides(Features served) {
   }
   return f;
 }
+
+typedef PlanData = ({PlanBook book, SubjectTeachers teachers});
 
 class AppController {
   AppController({
@@ -282,6 +286,7 @@ class AppController {
 
   Future<void> applyData(SeedBytes next) async {
     bytes = next;
+    _planData = null;
     book = next.sessionBook;
     names.addAll((jsonDecode(utf8.decode(next.teachers)) as Map<String, dynamic>).cast<String, String>());
     await hub.replaceSeed(SeedStore(next));
@@ -295,6 +300,18 @@ class AppController {
     _teacherSignature = 0;
     _onTeacher();
     dataVersion.value = next.version;
+  }
+
+  Future<PlanBook>? _plans;
+  Future<PlanData>? _planData;
+
+  Future<PlanBook> plans() => _plans ??= rootBundle.loadString('assets/seed/plans.json', cache: false).then(PlanBook.parse);
+
+  Future<PlanData> planData() => _planData ??= _loadPlanData();
+
+  Future<PlanData> _loadPlanData() async {
+    final book = await plans();
+    return (book: book, teachers: await hub.subjectTeachers());
   }
 
   ({int version, String note})? get dataNote {

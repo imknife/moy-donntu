@@ -160,7 +160,8 @@ class _DeadlinesPageState extends State<DeadlinesPage> {
 }
 
 class DeadlineRow extends StatefulWidget {
-  const DeadlineRow({super.key, required this.item, required this.today, required this.minute, this.selecting = false, this.selected = false, this.onPick});
+  const DeadlineRow({super.key, required this.item, required this.today, required this.minute, this.selecting = false, this.selected = false, this.onPick, this.lead});
+  final Widget? lead;
   final Deadline item;
   final DateTime today;
   final int minute;
@@ -212,13 +213,18 @@ class _DeadlineRowState extends State<DeadlineRow> with SingleTickerProviderStat
   Widget build(BuildContext context) => SizeTransition(sizeFactor: _height, alignment: Alignment.topLeft, child: _row(context));
 
   Widget _row(BuildContext context) {
-    final DeadlineRow(:item, :today, :minute, :selecting, :selected, :onPick) = widget;
+    final DeadlineRow(:item, :today, :minute, :selecting, :selected, :onPick, :lead) = widget;
     final c = context.pal;
     final bucket = deadlineBucket(item, today, minute);
     final overdue = bucket == DeadlineBucket.overdue;
-    final meta = [deadlineWhen(item, today, minute), if (item.steps.isNotEmpty) '${item.stepsDone} из ${item.steps.length}', if (item.subject != null && item.subject!.isNotEmpty) item.subject!].join(' · ');
+    final meta = [if (lead == null || overdue) deadlineWhen(item, today, minute) else 'Дедлайн${item.time == null ? '' : ' до ${shortTime(item.time!)}'}', if (item.steps.isNotEmpty) '${item.stepsDone} из ${item.steps.length}', if (item.subject != null && item.subject!.isNotEmpty) item.subject!].join(' · ');
     final filled = selecting ? selected : item.done;
     final ring = selecting ? (selected ? c.link : c.muted) : (item.done ? c.link : (overdue ? c.danger : c.muted));
+    final check = Tap(
+      label: selecting ? 'Выбрать' : (item.done ? 'Вернуть в работу' : 'Отметить выполненным'),
+      onTap: selecting ? onPick! : () => _toggle(context),
+      child: SizedBox(width: 48, height: 48, child: Center(child: CheckDraw(done: filled, radius: 11, stroke: 1.6, fill: c.link, ink: c.onLink, ring: ring))),
+    );
     return GestureDetector(
       onLongPress: onPick,
       child: Tap(
@@ -229,20 +235,10 @@ class _DeadlineRowState extends State<DeadlineRow> with SingleTickerProviderStat
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 60),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
+              padding: lead == null ? const EdgeInsets.fromLTRB(4, 4, 16, 4) : const EdgeInsets.fromLTRB(20, 4, 6, 4),
               child: Row(
                 children: [
-                  Tap(
-                    label: selecting ? 'Выбрать' : (item.done ? 'Вернуть в работу' : 'Отметить выполненным'),
-                    onTap: selecting ? onPick! : () => _toggle(context),
-                    child: SizedBox(
-                      width: 48,
-                      height: 48,
-                      child: Center(
-                        child: CheckDraw(done: filled, radius: 11, stroke: 1.6, fill: c.link, ink: c.onLink, ring: ring),
-                      ),
-                    ),
-                  ),
+                  lead ?? check,
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,6 +248,7 @@ class _DeadlineRowState extends State<DeadlineRow> with SingleTickerProviderStat
                       ],
                     ),
                   ),
+                  if (lead != null) check,
                 ],
               ),
             ),

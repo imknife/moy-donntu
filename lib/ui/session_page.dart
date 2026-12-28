@@ -111,7 +111,8 @@ class SessionPage extends StatelessWidget {
               MenuRow(icon: 'chart', title: 'Мой семестр', onTap: () => context.open('recap')),
               MenuRow(icon: 'bell', title: 'Напоминать накануне', trailing: const ExamAlertSwitch(), onTap: () => toggleExamAlerts(context)),
               MenuRow(icon: 'gradebook', title: 'Зачётная книжка', onTap: () => context.open('gradebook')),
-              MenuRow(icon: 'academic', title: 'Учебный график', onTap: () => context.open('academic')),
+              MenuRow(icon: 'academic', title: 'Праздники и график', onTap: () => context.open('academic')),
+              MenuRow(icon: 'knowledge', title: 'Предметы по курсам', onTap: () => context.open('plan')),
             ]),
           ],
         );

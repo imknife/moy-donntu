@@ -1,3 +1,4 @@
+import 'holidays.dart';
 import 'models.dart';
 import 'time_utils.dart';
 
@@ -152,7 +153,7 @@ class SessionBook {
         Period(kind: 'exams', from: from, to: to),
         Period(kind: unpublishedPeriod, from: ymd(addDays(parseYmd(to)!, 1)), to: ymd(addDays(first, 200))),
       ],
-      holidays: const [],
+      holidays: publicHolidays,
     );
   }
 

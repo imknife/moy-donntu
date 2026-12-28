@@ -47,7 +47,6 @@ const serviceFeature = {
   'knowledge': 'knowledge',
   'communities': 'community',
   'polls': 'community',
-  'campus': 'campus',
 };
 
 bool serviceVisible(String route, Features features) => !serviceFeature.containsKey(route) || features.flag(serviceFeature[route]!);

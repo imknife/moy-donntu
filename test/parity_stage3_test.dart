@@ -8,8 +8,6 @@ import 'package:flutter_lab/domain/ace.dart';
 import 'package:flutter_lab/domain/cabinet_feed.dart';
 import 'package:flutter_lab/domain/campus.dart';
 import 'package:flutter_lab/domain/campus_route.dart';
-import 'package:flutter_lab/domain/campus_schema.dart';
-import 'package:flutter_lab/domain/campus_sites.dart';
 import 'package:flutter_lab/domain/grades.dart';
 import 'package:flutter_lab/domain/schedule.dart';
 import 'package:flutter_lab/domain/time_utils.dart';
@@ -119,31 +117,6 @@ void main() {
     }
     for (final q in ['4.418', 'корпус 8', '8', 'баз', 'артёма', 'артема', 'кобозева', '11.244б', '', '  ', 'нет', 'корпус', 'главный', '1', '25', 'ПРОСП']) {
       same('search#$q', searchBuildings(q).map((h) => '${h.building.id}:${h.room ?? ''}:${h.kind}').join(','));
-    }
-  });
-
-  test('схема кампуса: попадание по контуру и метке, пересчёт точки, ограничение сдвига', () {
-    var checked = 0;
-    for (final e in campusSites.entries) {
-      final site = e.value;
-      for (var x = 0; x <= site.width; x += 50) {
-        for (var y = 0; y <= site.height; y += 50) {
-          same('hit#${e.key}#$x#$y', '${hitBuilding(site, x.toDouble(), y.toDouble())}');
-          checked++;
-        }
-      }
-      final b = site.buildings.first;
-      same('hitReach#${e.key}', [30, 60].map((r) => hitBuilding(site, b.centerX + 40, b.centerY, reach: r.toDouble())).join(','));
-      for (final (width, height) in [(400.0, 352.0), (1000.0, 880.0)]) {
-        for (final (scale, tx, ty) in [(1.0, 0.0, 0.0), (2.5, -30.0, 12.0), (4.0, 100.0, -80.0)]) {
-          final p = toViewBox(123, 77, viewOf(scale, tx, ty, width, height), site);
-          same('viewBox#${e.key}#${js(width)}#${js(scale)}', '${p.$1.toStringAsFixed(6)},${p.$2.toStringAsFixed(6)}');
-        }
-      }
-    }
-    expect(checked, greaterThan(400));
-    for (final (t, s, size) in [(100.0, 1.0, 400.0), (100.0, 2.0, 400.0), (-300.0, 2.5, 400.0), (5.0, 4.0, 1000.0), (-2000.0, 4.0, 1000.0)]) {
-      same('pan#${js(t)}#${js(s)}#${js(size)}', js(clampPan(t, s, size)));
     }
   });
 

@@ -14,6 +14,7 @@ import 'common.dart';
 import 'derived.dart';
 import 'group_picker.dart';
 import 'icons.dart';
+import 'plan_page.dart';
 import 'scope.dart';
 import 'session_page.dart' show SheetField;
 import 'settings_group.dart';
@@ -214,6 +215,7 @@ class SubjectPage extends StatelessWidget {
             const SectionLabel('Преподаватели'),
             RowsCard(children: [for (final t in teachers) MenuRow(icon: 'teacher', title: fullTeacherName(t, app.names), onTap: () => context.open('teacher', {'name': t}))]),
           ],
+          SubjectPlanBlock(subject: name),
           if (deadlines.isNotEmpty) ...[
             const SectionLabel('Дедлайны'),
             SettingsGroup(top: 0, children: [for (final d in deadlines) SettingsRow(icon: 'deadline', title: d.title, detail: parseYmd(d.due) == null ? null : formatDayDate(parseYmd(d.due)!), onTap: () => context.open('deadlines'))]),

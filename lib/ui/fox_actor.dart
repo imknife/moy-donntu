@@ -38,6 +38,12 @@ class FoxFace extends FoxTask {
   final bool right;
 }
 
+class FoxTread extends FoxTask {
+  const FoxTread(this.seconds, {this.right = true});
+  final double seconds;
+  final bool right;
+}
+
 const _blendTime = 0.3;
 const _turnTime = 0.2;
 const _hopTime = 0.78;
@@ -54,6 +60,7 @@ class FoxActor {
   double lift = 0;
   double phase = 0;
   double speed = 0;
+  double drift = 0;
   double facing = 1;
   FoxMode mode = FoxMode.sit;
   FoxMode rest = FoxMode.sit;
@@ -140,6 +147,15 @@ class FoxActor {
     switch (task) {
       case final FoxGo go:
         _go(go, step);
+      case final FoxTread tread:
+        _right = tread.right;
+        speed = step > 0 ? min(drift / step, runSpeed * 1.6) : 0;
+        _turnInto(FoxMode.run);
+        _stride(speed * step, false, step);
+        if (_spent >= tread.seconds) {
+          speed = 0;
+          _finish();
+        }
       case final FoxLeap leap:
         _fly(leap.x, leap.y, 26, leap.landed);
       case final FoxHop hop:
@@ -180,7 +196,11 @@ class FoxActor {
     speed = min(min(_limit, speed + pull * step), sqrt(2 * pull * left.abs()) + 2 * scale);
     final move = min(left.abs(), speed * step);
     x += move * left.sign;
-    final wanted = go.push ? 0.0 : ((speed - walkSpeed * 1.25) / (runSpeed * 0.62 - walkSpeed * 1.25)).clamp(0.0, 1.0);
+    _stride(move, go.push, step);
+  }
+
+  void _stride(double move, bool push, double step) {
+    final wanted = push ? 0.0 : ((speed - walkSpeed * 1.25) / (runSpeed * 0.62 - walkSpeed * 1.25)).clamp(0.0, 1.0);
     _gait += (wanted - _gait) * min(1.0, step * 10);
     _amount = (speed / (walkSpeed * 0.8)).clamp(0.35, 1.0);
     phase += move / (scale * strideOf(_gait) * _amount);
@@ -216,7 +236,7 @@ class FoxActor {
 
   void _pose(double step) {
     foxPose(_aim, mode, time, phase: phase, gait: _gait, amount: _amount);
-    if (task is! FoxGo) _gait += -_gait * min(1.0, step * 10);
+    if (task is! FoxGo && task is! FoxTread) _gait += -_gait * min(1.0, step * 10);
     if (_blend < 1) {
       _blend = min(1, _blend + step / (mode == FoxMode.jump ? 0.14 : (mode == FoxMode.run || mode == FoxMode.push ? 0.18 : (mode == FoxMode.sleep || _from.v.last > 0.5 ? 0.55 : _blendTime))));
       shown.blend(_from, _aim, _blend * _blend * (3 - 2 * _blend));

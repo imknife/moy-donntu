@@ -15,7 +15,7 @@ extension GroupedPalette on Pal {
 const double groupRadius = 16;
 const double groupGap = 8;
 const double groupedSide = 16;
-const double _iconBox = 32;
+const double _iconBox = 36;
 const double _rowSide = 16;
 const double _iconInset = _rowSide + _iconBox + 12;
 

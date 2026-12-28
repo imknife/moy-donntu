@@ -53,9 +53,10 @@ class AppearancePage extends StatelessWidget {
                     onTap: () => context.open('appearance-theme'),
                   ),
                 ]),
-                SettingsGroup(top: 16, children: [
+                SettingsGroup(title: 'Цвет', top: 16, children: [
+                  _ColorRow(title: 'Основной', value: prefs.accent, onChanged: (v) => set((p) => p.copyWith(accent: v))),
+                  _ColorRow(title: 'Кнопки и вкладки', value: prefs.accent2, onChanged: (v) => set((p) => p.copyWith(accent2: v))),
                   SettingsRow(
-                    icon: 'appearance',
                     title: 'Цвета занятий',
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       _Dots(colors: [for (final kind in kindKeys.take(4)) pal.kindTone(kind)?.$1 ?? pal.muted]),
@@ -65,6 +66,24 @@ class AppearancePage extends StatelessWidget {
                     onTap: () => context.open('lesson-colors'),
                   ),
                 ]),
+                SettingsGroup(title: 'Иконки', top: 16, children: [
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: SegmentedPill(
+                      options: const ['Акцентные', 'Цветные', 'Свой цвет'],
+                      value: iconTones.indexOf(iconToneOf(prefs)),
+                      onChanged: (i) => set((p) => p.copyWith(iconTone: iconTones[i])),
+                      height: 36,
+                    ),
+                  ),
+                  if (prefs.iconTone == 'custom') _ColorRow(title: 'Цвет иконок', value: prefs.iconColor, onChanged: (v) => set((p) => p.copyWith(iconColor: v))),
+                ]),
+                SettingsGroup(title: 'Выбранный день', top: 16, children: [
+                  Padding(padding: const EdgeInsets.all(8), child: SegmentedPill(options: const ['Мягкий', 'Яркий'], value: prefs.daySolid ? 1 : 0, onChanged: (i) => set((p) => p.copyWith(daySolid: i == 1)), height: 36)),
+                ]),
+                SettingsGroup(title: 'Меню', top: 16, children: [
+                  SettingsToggle(title: 'Прозрачное меню', value: prefs.glassMenu, onChanged: (v) => set((p) => p.copyWith(glassMenu: v))),
+                ]),
                 SettingsGroup(title: 'Сезон', top: 16, children: [
                   SettingsToggle(title: 'Сезонное оформление', detail: seasonStatus(context.app.clock.value.today), value: prefs.seasonal, onChanged: (v) => set((p) => p.copyWith(seasonal: v))),
                   if (prefs.seasonal) SettingsToggle(title: 'Питомец', value: prefs.pet, onChanged: (v) => set((p) => p.copyWith(pet: v))),
@@ -73,75 +92,7 @@ class AppearancePage extends StatelessWidget {
                   Padding(padding: const EdgeInsets.all(8), child: SegmentedPill(options: const ['Обычный', 'Крупный'], value: prefs.largeText ? 1 : 0, onChanged: (i) => set((p) => p.copyWith(largeText: i == 1)), height: 36)),
                 ]),
                 SettingsGroup(top: 16, children: [
-                  SettingsRow(
-                    icon: 'settings',
-                    title: 'Дополнительные настройки',
-                    detail: 'Меню, акценты, скругление, иконки',
-                    onTap: () => context.open('appearance-more'),
-                  ),
-                ]),
-                SettingsGroup(top: 16, children: [
-                  _ResetRow(onReset: () => set((p) => p.copyWith(accent: 0, accent2: 0, twoAccents: true, kindColors: const {}, iconTone: 'neutral', iconColor: 0, roundCorners: false, daySolid: false, glassMenu: true, seasonal: true, pet: true))),
-                ]),
-              ]);
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class AppearanceMorePage extends StatelessWidget {
-  const AppearanceMorePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.app.store;
-    return PalFade(
-      child: GroupedPage(
-        title: 'Дополнительные настройки',
-        children: [
-          ValueListenableBuilder<Prefs>(
-            valueListenable: store.prefs,
-            builder: (context, prefs, _) {
-              void set(Prefs Function(Prefs p) change) => store.setPrefs(change);
-              final customIcon = prefs.iconTone == 'custom';
-              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SettingsGroup(children: [
-                  SettingsToggle(title: 'Прозрачное меню', value: prefs.glassMenu, onChanged: (v) => set((p) => p.copyWith(glassMenu: v))),
-                ]),
-                SettingsGroup(title: 'Акценты', top: 16, children: [
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: SegmentedPill(options: const ['Два акцента', 'Один акцент'], value: prefs.twoAccents ? 0 : 1, onChanged: (i) => set((p) => p.copyWith(twoAccents: i == 0)), height: 36),
-                  ),
-                  _ColorRow(title: 'Основной', detail: 'Ссылки, выбранный день, переключатели', value: prefs.accent, onChanged: (v) => set((p) => p.copyWith(accent: v))),
-                  if (prefs.twoAccents) _ColorRow(title: 'Второй', detail: 'Кнопки и выбранные вкладки', value: prefs.accent2, onChanged: (v) => set((p) => p.copyWith(accent2: v))),
-                ]),
-                SettingsGroup(title: 'Скругление', top: 16, children: [
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: SegmentedPill(options: const ['Средние', 'Круглые'], value: prefs.roundCorners ? 1 : 0, onChanged: (i) => set((p) => p.copyWith(roundCorners: i == 1)), height: 36),
-                  ),
-                ]),
-                SettingsGroup(title: 'Выбранный день', top: 16, children: [
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: SegmentedPill(options: const ['Мягкий', 'Яркий'], value: prefs.daySolid ? 1 : 0, onChanged: (i) => set((p) => p.copyWith(daySolid: i == 1)), height: 36),
-                  ),
-                ]),
-                SettingsGroup(title: 'Иконки', top: 16, children: [
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: SegmentedPill(
-                      options: const ['Обычные', 'Акцентные', 'Свой цвет'],
-                      value: const ['neutral', 'accent', 'custom'].indexOf(prefs.iconTone),
-                      onChanged: (i) => set((p) => p.copyWith(iconTone: const ['neutral', 'accent', 'custom'][i])),
-                      height: 36,
-                    ),
-                  ),
-                  if (customIcon) _ColorRow(title: 'Цвет иконок', value: prefs.iconColor, onChanged: (v) => set((p) => p.copyWith(iconColor: v))),
+                  _ResetRow(onReset: () => set((p) => p.copyWith(accent: 0, accent2: 0, kindColors: const {}, iconTone: 'accent', iconColor: 0, daySolid: false, glassMenu: true, seasonal: true, pet: true))),
                 ]),
               ]);
             },
@@ -163,7 +114,6 @@ class _ResetRow extends StatefulWidget {
 class _ResetRowState extends State<_ResetRow> {
   Timer? _timer;
   bool _done = false;
-  int _turns = 0;
 
   @override
   void dispose() {
@@ -177,7 +127,6 @@ class _ResetRowState extends State<_ResetRow> {
     _timer?.cancel();
     setState(() {
       _done = true;
-      _turns++;
     });
     _timer = Timer(const Duration(milliseconds: 1800), () {
       if (mounted) setState(() => _done = false);
@@ -188,7 +137,7 @@ class _ResetRowState extends State<_ResetRow> {
   Widget build(BuildContext context) {
     final c = context.pal;
     final motion = context.motionEnabled;
-    final swap = motion ? const Duration(milliseconds: 250) : Duration.zero;
+    final swap = motion ? Motion.fade : Duration.zero;
     return Tap(
       onTap: _press,
       child: ConstrainedBox(
@@ -201,12 +150,7 @@ class _ResetRowState extends State<_ResetRow> {
               height: 32,
               decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
               alignment: Alignment.center,
-              child: AnimatedRotation(
-                turns: _turns.toDouble(),
-                duration: motion ? const Duration(milliseconds: 600) : Duration.zero,
-                curve: Curves.easeOutCubic,
-                child: AnimatedSwitcher(duration: swap, child: AppIcon(_done ? 'check' : 'close', key: ValueKey(_done), size: 18, color: _done ? c.link : c.text)),
-              ),
+              child: AnimatedSwitcher(duration: swap, child: AppIcon(_done ? 'check' : 'close', key: ValueKey(_done), size: 18, color: _done ? c.link : c.text)),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -268,9 +212,8 @@ class _Dots extends StatelessWidget {
 }
 
 class _ColorRow extends StatelessWidget {
-  const _ColorRow({required this.title, required this.value, required this.onChanged, this.detail, this.leading});
+  const _ColorRow({required this.title, required this.value, required this.onChanged, this.leading});
   final String title;
-  final String? detail;
   final Widget? leading;
   final int value;
   final ValueChanged<int> onChanged;
@@ -283,9 +226,8 @@ class _ColorRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         leading ?? Text(title, style: T.subject.copyWith(color: c.text)),
-        if (detail != null) Text(detail!, style: T.micro.copyWith(color: c.muted)),
         const SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        Wrap(spacing: 5, runSpacing: 8, children: [
           _Swatch(label: 'Стандартный', selected: value == 0, onTap: () => onChanged(0), child: AppIcon('close', size: 16, color: c.muted)),
           for (final preset in accentPresets) _Swatch(label: 'Цвет', color: Color(preset), selected: value == preset, onTap: () => onChanged(preset)),
           _Swatch(label: 'Свой цвет', color: custom ? Color(value) : null, selected: custom, rainbow: !custom, onTap: () => _pickCustom(context, title: title, current: value, onPick: onChanged)),

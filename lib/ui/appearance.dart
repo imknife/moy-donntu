@@ -25,7 +25,7 @@ class LookPreset {
   bool get isBase => accent == 0;
 
   bool matches(Prefs prefs, {required bool platformDark}) {
-    if (!isBase) return prefs.accent == accent && prefs.accent2 == accent2 && prefs.twoAccents;
+    if (!isBase) return prefs.accent == accent && prefs.accent2 == accent2;
     if (prefs.accent != 0) return false;
     final effective = switch (prefs.theme) {
       ThemeChoice.dark => true,
@@ -36,8 +36,8 @@ class LookPreset {
   }
 
   Prefs applyTo(Prefs prefs) => isBase
-      ? prefs.copyWith(theme: dark! ? ThemeChoice.dark : ThemeChoice.light, accent: 0, accent2: 0, twoAccents: true)
-      : prefs.copyWith(accent: accent, accent2: accent2, twoAccents: true);
+      ? prefs.copyWith(theme: dark! ? ThemeChoice.dark : ThemeChoice.light, accent: 0, accent2: 0)
+      : prefs.copyWith(accent: accent, accent2: accent2);
 }
 
 const lookPresets = <LookPreset>[
@@ -79,6 +79,10 @@ Color onColor(Color color) {
   return contrastRatio(color, Colors.white) >= contrastRatio(color, Colors.black) ? Colors.white : Colors.black;
 }
 
+const iconTones = ['accent', 'hues', 'custom'];
+
+String iconToneOf(Prefs prefs) => iconTones.contains(prefs.iconTone) ? prefs.iconTone : iconTones.first;
+
 Pal resolvePal(Pal base, Prefs prefs, {Season season = Season.none}) {
   var pal = base;
   if (prefs.accent != 0) {
@@ -87,27 +91,24 @@ Pal resolvePal(Pal base, Prefs prefs, {Season season = Season.none}) {
     final link = readableOn(seed, tint);
     pal = pal.copyWith(link: link, tint: tint, onLink: onColor(link));
   }
-  final second = prefs.twoAccents ? (prefs.accent2 != 0 ? Color(prefs.accent2) : null) : (prefs.accent != 0 ? Color(prefs.accent) : pal.link);
-  if (second != null) {
+  final second = prefs.accent2 == 0 ? pal.link : Color(prefs.accent2);
+  if (base.dark) {
     final readable = readableOn(second, base.surface);
-    if (base.dark) {
-      final fill = Color.alphaBlend(readable.withValues(alpha: 0.2), base.surface);
-      pal = pal.copyWith(segmentOn: fill, segmentOnText: readableOn(readable, fill));
-    } else {
-      final fill = prefs.twoAccents ? second : pal.link;
-      pal = pal.copyWith(segmentOn: fill, segmentOnText: onColor(fill));
-    }
+    final fill = Color.alphaBlend(readable.withValues(alpha: 0.2), base.surface);
+    pal = prefs.accent == 0 && prefs.accent2 == 0 ? pal : pal.copyWith(segmentOn: fill, segmentOnText: readableOn(readable, fill));
+  } else {
+    pal = pal.copyWith(segmentOn: second, segmentOnText: onColor(second));
   }
   final kinds = {for (final e in prefs.kindColors.entries) e.key: readableOn(Color(e.value), base.surface, ratio: 3)};
   final iconTone = switch (prefs.iconTone) {
-    'accent' => pal.link,
+    'hues' => null,
     'custom' when prefs.iconColor != 0 => readableOn(Color(prefs.iconColor), base.surface, ratio: 3),
-    _ => null,
+    _ => pal.link,
   };
   return pal.copyWith(
     kindColors: kinds,
     iconTone: iconTone,
-    corner: prefs.roundCorners ? roundCorner : softCorner,
+    corner: roundCorner,
     daySolid: prefs.daySolid,
     glass: prefs.glassMenu,
     season: prefs.seasonal ? season : Season.none,

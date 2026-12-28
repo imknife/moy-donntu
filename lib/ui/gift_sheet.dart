@@ -1,4 +1,3 @@
-import 'dart:math';
 
 import 'package:flutter/material.dart';
 
@@ -104,7 +103,7 @@ class GiftAction extends StatelessWidget {
         return SheetButton(label: worn ? 'Снять' : 'Надеть на лисёнка', onTap: () => close(() => store.setSeason((log) => log.wear(worn ? '' : gift.id, season))));
       case GiftKind.color:
         final on = store.prefs.value.accent == gift.accent && store.prefs.value.accent2 == gift.accent2;
-        return SheetButton(label: on ? 'Вернуть обычный цвет' : 'Включить этот цвет', onTap: () => close(() => store.setPrefs((p) => p.copyWith(accent: on ? 0 : gift.accent, accent2: on ? 0 : gift.accent2, twoAccents: true))));
+        return SheetButton(label: on ? 'Вернуть обычный цвет' : 'Включить этот цвет', onTap: () => close(() => store.setPrefs((p) => p.copyWith(accent: on ? 0 : gift.accent, accent2: on ? 0 : gift.accent2))));
       default:
         return const SizedBox.shrink();
     }
@@ -123,7 +122,7 @@ class _GiftBody extends StatefulWidget {
 }
 
 class _GiftBodyState extends State<_GiftBody> with SingleTickerProviderStateMixin {
-  late final AnimationController _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
+  late final AnimationController _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
 
   @override
   void didChangeDependencies() {
@@ -172,28 +171,23 @@ class _GiftPainter extends CustomPainter {
   final Season season;
   final String outfit;
 
-  static const _confetti = [0xFFE0454F, 0xFFF2AE3C, 0xFF35A06B, 0xFF4794E0, 0xFFB79CF0];
-
   @override
   void paint(Canvas canvas, Size size) {
     final t = open.value;
     final center = Offset(size.width / 2, size.height * 0.56);
-    final shake = t < 0.34 ? sin(t / 0.34 * 5 * pi) * 0.07 * (t / 0.34) : 0.0;
-    final pop = Curves.easeOutBack.transform(((t - 0.34) / 0.36).clamp(0.0, 1.0));
-    final burst = Curves.easeOutCubic.transform(((t - 0.34) / 0.66).clamp(0.0, 1.0));
-    if (burst > 0) _burst(canvas, center, burst, size);
-    if (pop < 1) {
-      canvas.save();
+    final away = Curves.easeIn.transform(((t - 0.2) / 0.3).clamp(0.0, 1.0));
+    final shown = Curves.easeOutCubic.transform(((t - 0.4) / 0.6).clamp(0.0, 1.0));
+    if (shown > 0) _glow(canvas, center, shown);
+    final box = Offset.zero & size;
+    if (away < 1) {
+      canvas.saveLayer(box, Paint()..color = Colors.black.withValues(alpha: 1 - away));
       canvas.translate(center.dx, center.dy + 44);
-      canvas.rotate(shake);
-      canvas.scale((1 - pop).clamp(0.0, 1.0));
       paintArt(canvas, 'gift', const Rect.fromLTWH(-52, -100, 104, 104));
       canvas.restore();
     }
-    if (pop > 0) {
-      canvas.save();
-      canvas.translate(center.dx, center.dy - 10);
-      canvas.scale(pop);
+    if (shown > 0) {
+      canvas.saveLayer(box, Paint()..color = Colors.black.withValues(alpha: shown));
+      canvas.translate(center.dx, center.dy - 10 + 10 * (1 - shown));
       final id = item;
       if (id != null) {
         paintArt(canvas, id, const Rect.fromLTWH(-62, -62, 124, 124));
@@ -206,24 +200,10 @@ class _GiftPainter extends CustomPainter {
     }
   }
 
-  void _burst(Canvas canvas, Offset center, double t, Size size) {
-    final r = Random(3);
-    final paint = Paint();
-    for (var i = 0; i < 26; i++) {
-      final a = i / 26 * 2 * pi + r.nextDouble() * 0.3;
-      final reach = 84 + r.nextDouble() * 70;
-      final at = center + Offset(cos(a) * reach * t * 1.15, sin(a) * reach * t * 0.72 + 14 * t * t - 12);
-      paint.color = Color(_confetti[i % _confetti.length]).withValues(alpha: 1 - 0.35 * t);
-      canvas.save();
-      canvas.translate(at.dx, at.dy);
-      canvas.rotate(a + t * 3);
-      if (i.isEven) {
-        canvas.drawCircle(Offset.zero, 2.6, paint);
-      } else {
-        canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset.zero, width: 8, height: 4), const Radius.circular(1.4)), paint);
-      }
-      canvas.restore();
-    }
+  void _glow(Canvas canvas, Offset center, double t) {
+    final at = center - const Offset(0, 10);
+    const warm = Color(0xFFFFC66B);
+    canvas.drawCircle(at, 110, Paint()..shader = RadialGradient(colors: [warm.withValues(alpha: 0.34 * t), warm.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: at, radius: 110)));
   }
 
   @override
