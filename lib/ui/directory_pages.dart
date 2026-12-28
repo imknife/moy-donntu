@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../data/specs.dart';
 import '../data/store.dart';
-import '../domain/campus.dart';
 import '../domain/directory.dart';
 import '../domain/models.dart';
 import '../domain/room_display.dart';
@@ -20,6 +19,7 @@ import 'saved_schedules.dart';
 import 'scope.dart';
 import 'search_everywhere.dart';
 import 'theme.dart';
+import 'week_slide.dart';
 import 'widgets.dart';
 import 'type_settings.dart';
 
@@ -174,34 +174,53 @@ class FreeRoomGrid extends StatelessWidget {
         children: [
           for (var i = 0; i < buildings.length; i++) ...[
             Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 10, bottom: 6), child: Text('Корпус ${buildings[i]}'.cased, style: T.captionSemi.copyWith(color: c.muted))),
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final r in rooms.where((x) => x.building == buildings[i]))
-                Tap(
-                  label: 'Аудитория ${r.label}',
-                  onTap: () => context.open('room', {'room': r.label, 'date': date}),
-                  child: IntrinsicWidth(
-                    child: Container(
-                      constraints: const BoxConstraints(minHeight: 40, minWidth: 58),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-                      decoration: BoxDecoration(color: busyLabels.contains(r.label) ? c.soft : c.background, borderRadius: BorderRadius.circular(10)),
-                      child: Column(mainAxisSize: MainAxisSize.min, children: [
-                        Text(r.label, style: T.subject.copyWith(color: busyLabels.contains(r.label) && busyNote ? c.muted : c.text, fontSize: 15, height: 18 / 15)),
-                        if (busyLabels.contains(r.label))
-                          ...[if (busyNote) Text('занята'.cased, style: T.micro.copyWith(color: c.muted, fontSize: 10, height: 12 / 10))]
-                        else if (r.freeUntil != null)
-                          Text('до ${minutesToTime(r.freeUntil!)}'.cased, style: T.micro.copyWith(color: c.muted, fontSize: 10, height: 12 / 10)),
-                      ]),
-                    ),
-                  ),
-                ),
-            ]),
+            for (final floor in _floors(buildings[i]))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: scaled(context, 52), height: 44, child: Align(alignment: Alignment.centerLeft, child: Text(floorLabel(floor), maxLines: 1, style: T.micro.copyWith(color: c.muted)))),
+                  const SizedBox(width: 6),
+                  Expanded(child: Wrap(spacing: 6, runSpacing: 6, children: [for (final r in rooms) if (r.building == buildings[i] && r.floor == floor) _cell(context, r)])),
+                ]),
+              ),
           ],
         ],
       ),
     );
   }
+
+  Widget _cell(BuildContext context, FreeRoom r) {
+    final c = context.pal;
+    final busy = busyLabels.contains(r.label);
+    return Tap(
+      label: 'Аудитория ${r.label}',
+      onTap: () => context.open('room', {'room': r.label, 'date': date}),
+      child: IntrinsicWidth(
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44, minWidth: 58),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(color: busy ? c.soft : c.background, borderRadius: BorderRadius.circular(10)),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(r.label, style: T.subject.copyWith(color: busy && busyNote ? c.muted : c.text, fontSize: 15, height: 18 / 15)),
+            if (busy)
+              ...[if (busyNote) Text('занята'.cased, style: T.micro.copyWith(color: c.muted, fontSize: 10, height: 12 / 10))]
+            else if (r.freeUntil != null)
+              Text('до ${minutesToTime(r.freeUntil!)}'.cased, style: T.micro.copyWith(color: c.muted, fontSize: 10, height: 12 / 10)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  List<int?> _floors(int building) => {for (final r in rooms) if (r.building == building) r.floor}.toList()..sort((a, b) => (a ?? 99) - (b ?? 99));
 }
+
+String floorLabel(int? floor) => switch (floor) {
+      null => 'Этаж ?',
+      0 => 'Цоколь',
+      _ => '$floor этаж',
+    };
 
 class TeachersPage extends StatefulWidget {
   const TeachersPage({super.key});
@@ -273,20 +292,20 @@ class RoomsPage extends StatefulWidget {
 }
 
 class _RoomsPageState extends State<RoomsPage> {
-  int _mode = 0;
   int _show = 0;
-  int _dayIndex = 0;
+  int _when = 0;
   int? _pair;
-  late String _building = campusBuildings.any((b) => b.rooms && b.id == widget.building) ? 'Корпус ${widget.building}' : 'Все корпуса';
+  late String _building = int.tryParse(widget.building ?? '') != null ? 'Корпус ${widget.building}' : 'Все корпуса';
 
   @override
   Widget build(BuildContext context) {
     final app = context.app;
     final today = app.clock.value.today;
     final minuteNow = app.clock.value.minute;
-    final days = [for (var i = 0; i < 7; i++) addDays(today, i)];
-    final dayLabels = [for (var i = 0; i < 7; i++) i == 0 ? 'Сегодня' : (i == 1 ? 'Завтра' : '${dayShort[isoDay(days[i])]} ${days[i].day}')];
-    final date = days[_dayIndex];
+    final live = _when == 0;
+    final days = [today, for (var i = 0; i < 7; i++) addDays(today, i)];
+    final dayLabels = ['Сейчас', 'Сегодня', 'Завтра', for (final d in days.skip(3)) '${dayShort[isoDay(d)]} ${d.day}'];
+    final date = days[_when];
     final bells = bellsForDay(defaultBells, isoDay(date));
     final pairLabels = [for (final b in bells) '${b.num} пара · ${shortTime(b.start)}'];
     Bell? chosen;
@@ -301,16 +320,13 @@ class _RoomsPageState extends State<RoomsPage> {
       }
     }
     chosen ??= bells.first;
-    final actualDate = _mode == 0 ? ymd(today) : ymd(date);
-    final minute = _mode == 0 ? snapToBell(minuteNow, isoDay(today)) : chosen.startMinutes;
+    final actualDate = ymd(date);
+    final minute = live ? snapToBell(minuteNow, isoDay(today)) : chosen.startMinutes;
     final buildingId = _building.startsWith('Корпус ') ? _building.substring(7) : null;
-    final buildingNames = [for (final b in campusBuildings) if (b.rooms) b.id];
     final spec = freeRoomsSpec(actualDate, minute, building: buildingId == null ? null : int.tryParse(buildingId));
     return PageScaffold(
       title: 'Свободные аудитории',
       children: [
-        SegmentedPill(options: const ['Сейчас', 'На время'], value: _mode, onChanged: (i) => setState(() => _mode = i), height: 34),
-        const VGap(8),
         SegmentedPill(options: const ['Свободные', 'Занятые', 'Все'], value: _show, onChanged: (i) => setState(() => _show = i), height: 34),
         const VGap(10),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -318,25 +334,26 @@ class _RoomsPageState extends State<RoomsPage> {
             label: 'Корпус',
             value: _building == 'Все корпуса' ? 'Все корпуса' : _building,
             onTap: () async {
-              final options = ['Все корпуса', for (final b in buildingNames) 'Корпус $b'];
+              final known = {for (final r in app.hub.watch(roomsSpec()).value.data?.free ?? const <FreeRoom>[]) r.building}.toList()..sort();
+              final options = ['Все корпуса', for (final b in known) 'Корпус $b'];
               final i = await showChoiceSheet(context, title: 'Корпус', options: options, selected: options.indexOf(_building));
               if (i != null) setState(() => _building = options[i]);
             },
           ),
-          if (_mode == 1) ...[
-            SelectorPill(
-              label: 'День',
-              value: dayLabels[_dayIndex],
-              onTap: () async {
-                final i = await showChoiceSheet(context, title: 'День', options: dayLabels, selected: _dayIndex);
-                if (i != null) {
-                  setState(() {
-                    _dayIndex = i;
-                    _pair = null;
-                  });
-                }
-              },
-            ),
+          SelectorPill(
+            label: 'Когда',
+            value: dayLabels[_when],
+            onTap: () async {
+              final i = await showChoiceSheet(context, title: 'Когда', options: dayLabels, selected: _when);
+              if (i != null) {
+                setState(() {
+                  _when = i;
+                  _pair = null;
+                });
+              }
+            },
+          ),
+          if (!live)
             SelectorPill(
               label: 'Пара',
               value: pairLabels[bells.indexOf(chosen)],
@@ -345,11 +362,10 @@ class _RoomsPageState extends State<RoomsPage> {
                 if (i != null) setState(() => _pair = i);
               },
             ),
-          ],
         ]),
         SectionLabel(_show == 2
-            ? (_mode == 0 ? 'Все аудитории, свободные и занятые сейчас' : 'Все аудитории, ${dayLabels[_dayIndex].toLowerCase()}, ${chosen.num} пара (${shortTime(chosen.start)})')
-            : '${_show == 0 ? 'Свободно' : 'Занято'} ${_mode == 0 ? 'сейчас' : '${dayLabels[_dayIndex].toLowerCase()}, ${chosen.num} пара (${shortTime(chosen.start)})'}'),
+            ? (live ? 'Все аудитории, свободные и занятые сейчас' : 'Все аудитории, ${dayLabels[_when].toLowerCase()}, ${chosen.num} пара (${shortTime(chosen.start)})')
+            : '${_show == 0 ? 'Свободно' : 'Занято'} ${live ? 'сейчас' : '${dayLabels[_when].toLowerCase()}, ${chosen.num} пара (${shortTime(chosen.start)})'}'),
         ResourceView<FreeRooms>(
           keepPrevious: true,
           resource: app.hub.watch(spec),
@@ -387,34 +403,37 @@ class WeekStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    final monday = startOfIsoWeek(date);
     Widget arrow(String icon, int step) => Tap(
           label: step < 0 ? 'Предыдущая неделя' : 'Следующая неделя',
           onTap: () => onSelect(addDays(date, 7 * step)),
-          child: SizedBox(width: 40, height: 40, child: Center(child: AppIcon(icon, size: 18, color: c.text))),
+          child: SizedBox(width: 40, height: 48, child: Center(child: AppIcon(icon, size: 18, color: c.text))),
         );
     return Row(children: [
       arrow('chevronLeft', -1),
-      for (var i = 0; i < 7; i++)
-        Expanded(
-          child: Tap(
-            label: '${dayShort[i + 1]}, ${addDays(monday, i).day}',
-            onTap: () => onSelect(addDays(monday, i)),
+      Expanded(
+        child: WeekSlide(
+          selected: date,
+          onWeek: (step) => onSelect(addDays(date, 7 * step)),
+          plate: Padding(padding: const EdgeInsets.symmetric(horizontal: 1), child: DecoratedBox(decoration: BoxDecoration(color: c.tint, borderRadius: BorderRadius.circular(8)))),
+          cell: (context, day, glow) => Tap(
+            label: '${dayShort[isoDay(day)]}, ${day.day}',
+            onTap: () => onSelect(day),
             child: Container(
-              height: 48,
+              constraints: const BoxConstraints(minHeight: 48),
               margin: const EdgeInsets.symmetric(horizontal: 1),
-              decoration: BoxDecoration(
-                color: sameDay(addDays(monday, i), date) ? c.tint : Colors.transparent,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: sameDay(addDays(monday, i), today) && !sameDay(addDays(monday, i), date) ? c.link : Colors.transparent),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), border: Border.all(color: sameDay(day, today) ? c.link.withValues(alpha: 1 - glow) : Colors.transparent)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(dayShort[isoDay(day)], maxLines: 1, softWrap: false, style: T.dayName.copyWith(color: Color.lerp(c.muted, c.link, glow))),
+                  Text('${day.day}', maxLines: 1, softWrap: false, style: (glow > 0.5 ? T.dayNumSel : T.dayNum).copyWith(color: Color.lerp(c.text, c.link, glow))),
+                ]),
               ),
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text(dayShort[i + 1], style: T.dayName.copyWith(color: c.muted)),
-                Text('${addDays(monday, i).day}', style: (sameDay(addDays(monday, i), date) ? T.dayNumSel : T.dayNum).copyWith(color: sameDay(addDays(monday, i), date) ? c.link : c.text)),
-              ]),
             ),
           ),
         ),
+      ),
       arrow('chevron', 1),
     ]);
   }
@@ -500,9 +519,11 @@ class _RoomPageState extends State<RoomPage> {
                   Row(children: [
                     Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: status.busy ? c.axis : c.link)),
                     const SizedBox(width: 6),
-                    Text(
-                      status.busy ? 'Занята до ${minutesToTime(status.until!)}' : (status.until != null ? 'Свободна до ${minutesToTime(status.until!)}' : 'Свободна до конца дня'),
-                      style: T.captionMedium.copyWith(color: status.busy ? c.muted : c.link),
+                    Flexible(
+                      child: Text(
+                        status.busy ? 'Занята до ${minutesToTime(status.until!)}' : (status.until != null ? 'Свободна до ${minutesToTime(status.until!)}' : 'Свободна до конца дня'),
+                        style: T.captionMedium.copyWith(color: status.busy ? c.muted : c.link),
+                      ),
                     ),
                   ]),
               ]),

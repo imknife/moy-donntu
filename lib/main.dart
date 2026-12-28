@@ -7,6 +7,7 @@ import 'app.dart';
 import 'data/api.dart';
 import 'data/app_controller.dart';
 import 'data/config.dart';
+import 'data/feed.dart';
 import 'data/loader.dart';
 import 'data/native_bridge.dart';
 import 'data/records.dart';
@@ -21,12 +22,14 @@ void main() {
 Future<AppController> bootstrap() async {
   final results = await Future.wait([AppStore.open(), readSeedBytes(), getApplicationSupportDirectory()]);
   final store = results[0] as AppStore;
-  final bytes = results[1] as SeedBytes;
   final dir = results[2] as Directory;
+  final feed = DataFeed(Directory('${dir.path}${Platform.pathSeparator}feed'));
+  final bytes = await feed.read(results[1] as SeedBytes);
   final startup = await parseStartup(bytes, store.selection.value.group);
   return AppController(
     store: store,
     bytes: bytes,
+    feed: feed,
     groups: startup.groups,
     loaded: startup.loaded,
     records: FileRecords(Directory('${dir.path}${Platform.pathSeparator}cache')),

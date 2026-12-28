@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../domain/ace.dart';
 import '../domain/cabinet_feed.dart';
+import '../domain/official.dart';
 import 'records.dart';
 import 'secret_store.dart';
 
@@ -21,6 +22,7 @@ const _tokenKey = 'ds:ace:token';
 const _zachKey = 'personal:ds:ace:zach';
 const _studentKey = 'personal:ds:ace:student';
 const _feedKey = 'personal:ds:ace:feed';
+const _passesKey = 'personal:ds:ace:passes';
 
 class _Envelope {
   const _Envelope(this.data, this.state, this.msg, this.raw);
@@ -81,10 +83,9 @@ class AceClient {
   }
 
   Future<_Envelope> _call(String path, {Map<String, dynamic>? body, String? token}) async {
-    final base = baseUrl.replaceFirst(RegExp(r'/$'), '').replaceFirst(RegExp(r'/api$'), '');
     final client = _factory();
     try {
-      final request = await client.openUrl(body == null ? 'GET' : 'POST', Uri.parse('$base/api/$path')).timeout(_timeout);
+      final request = await client.openUrl(body == null ? 'GET' : 'POST', Uri.parse('$_root/api/$path')).timeout(_timeout);
       request.headers.set('Accept', 'application/json');
       if (token != null) request.headers.set('Authorization', 'Bearer $token');
       if (body != null) {
@@ -127,6 +128,7 @@ class AceClient {
         await records.remove(_zachKey);
         await records.remove(_studentKey);
         await records.remove(_feedKey);
+        await records.remove(_passesKey);
       });
 
   Future<LoginResult> login({required String userName, required String password, String? captchaKey, String? captchaCode, String? otpCode}) async {
@@ -202,6 +204,8 @@ class AceClient {
 
   Future<AceFeed?> cachedFeed() => _read(_feedKey, AceFeed.fromJson);
 
+  Future<PassJournal?> cachedPasses() => _read(_passesKey, PassJournal.fromJson);
+
   Future<void> logout() async {
     _revision++;
     await _clearSession();
@@ -230,7 +234,20 @@ class AceClient {
     return card;
   }
 
-  Future<Map<String, dynamic>?> _me(String token, int revision) async {
+  Future<Map<String, dynamic>?>? _asking;
+  int _askingRevision = -1;
+
+  Future<Map<String, dynamic>?> _me(String token, int revision) {
+    if (_asking case final running? when _askingRevision == revision) return running;
+    _askingRevision = revision;
+    late final Future<Map<String, dynamic>?> request;
+    request = _askMe(token, revision).whenComplete(() {
+      if (identical(_asking, request)) _asking = null;
+    });
+    return _asking = request;
+  }
+
+  Future<Map<String, dynamic>?> _askMe(String token, int revision) async {
     final me = await _call('tokenauth', token: token);
     _ensure(revision);
     if (me.state != 1) throw AceError(me.msg.isNotEmpty ? me.msg : 'Вход в ACE истёк — войди ещё раз');
@@ -273,11 +290,36 @@ class AceClient {
     return feed;
   }
 
+  int? _studentId(Map<String, dynamic>? u) => (u?['studentID'] as num?)?.toInt() ?? ((u?['userID'] as num?) != null && (u!['userID'] as num) < 0 ? -(u['userID'] as num).toInt() : null);
+
+  String get _root => baseUrl.replaceFirst(RegExp(r'/$'), '').replaceFirst(RegExp(r'/api$'), '');
+
+  String? bookUrl;
+
+  String _bookPath(int? studentId) => 'EducationalActivity/ZachBook${studentId != null ? '?studentID=$studentId' : ''}';
+
+  Future<PassJournal> passes(String token) async {
+    final revision = _revision;
+    final id = _studentId(await _me(token, revision));
+    if (id == null) throw const AceError('ACE не назвал номер студента');
+    final (list, stat) = await (_call('Journal/JournalStudentPasses?studentID=$id', token: token), _call('Journals/Stat/Attendance?studentID=$id', token: token)).wait;
+    _ensure(revision);
+    if (list.state != 1) throw AceError(list.msg.isNotEmpty ? list.msg : 'ACE не отдал пропуски');
+    final row = (stat.data?['stat'] as List? ?? const []).whereType<Map<Object?, Object?>>().firstOrNull;
+    final journal = PassJournal(
+      items: groupPasses([for (final x in (list.data?['passes'] as List? ?? const [])) if (x is Map) x.cast<String, dynamic>()]),
+      percent: _finite(row?['percent']),
+      totalHours: _finite(row?['totalHours'])?.toInt(),
+      loadedAt: _now(),
+    );
+    await _persist(revision, _passesKey, journal.toJson());
+    return journal;
+  }
+
   Future<ZachBook> zachBook(String token) async {
     final revision = _revision;
-    final u = await _me(token, revision);
-    final studentId = (u?['studentID'] as num?)?.toInt() ?? ((u?['userID'] as num?) != null && (u!['userID'] as num) < 0 ? -(u['userID'] as num).toInt() : null);
-    final r = await _call('EducationalActivity/ZachBook${studentId != null ? '?studentID=$studentId' : ''}', token: token);
+    final studentId = _studentId(await _me(token, revision));
+    final r = await _call(_bookPath(studentId), token: token);
     _ensure(revision);
     if (r.state != 1 || r.data == null) throw AceError(r.msg.isNotEmpty ? r.msg : 'ACE не отдал зачётку');
     final d = r.data!;
@@ -292,6 +334,7 @@ class AceClient {
       ],
       loadedAt: _now(),
     );
+    bookUrl = '$_root/api/${_bookPath(studentId)}';
     await _persist(revision, _zachKey, book.toJson());
     return book;
   }

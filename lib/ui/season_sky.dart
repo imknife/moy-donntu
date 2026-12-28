@@ -1,0 +1,310 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../domain/season.dart';
+import 'art.dart';
+import 'awake.dart';
+import 'theme.dart';
+
+const _fall = Duration(seconds: 20);
+const skyPasses = 2;
+const double _travel = 420;
+const double skyDepth = 210;
+const double garlandRoom = 14;
+
+class _Speck {
+  _Speck(Random r, int i)
+      : x = r.nextDouble(),
+        y = r.nextDouble(),
+        size = 0.6 + r.nextDouble() * 0.7,
+        speed = 0.55 + r.nextDouble() * 0.75,
+        sway = 5 + r.nextDouble() * 11,
+        phase = r.nextDouble() * 2 * pi,
+        big = i % 6 == 0;
+  final double x, y, size, speed, sway, phase;
+  final bool big;
+}
+
+List<_Speck> _makeSpecks(int seed, int count) {
+  final r = Random(seed);
+  return [for (var i = 0; i < count; i++) _Speck(r, i)];
+}
+
+double _glide(double t) {
+  const a = 0.08, b = 0.2;
+  final top = 1 / (1 - a / 2 - b / 2);
+  if (t < a) return top * t * t / (2 * a);
+  if (t < 1 - b) return top * (a / 2 + (t - a));
+  final left = 1 - t;
+  return 1 - top * left * left / (2 * b);
+}
+
+class SeasonSky extends StatefulWidget {
+  const SeasonSky({super.key, required this.shift, this.shown, this.garland = true, this.depth = skyDepth});
+  final ValueListenable<double> shift;
+  final ValueListenable<bool>? shown;
+  final bool garland;
+  final double depth;
+
+  @override
+  State<SeasonSky> createState() => _SeasonSkyState();
+}
+
+class _SeasonSkyState extends State<SeasonSky> with SingleTickerProviderStateMixin, Awake {
+  late final AnimationController _drift;
+  double _base = 0;
+  int _left = skyPasses;
+  bool _seen = false;
+
+  @override
+  bool get wanted => _left > 0 && (widget.shown?.value ?? true) && widget.shift.value < widget.depth;
+
+  @override
+  void initState() {
+    super.initState();
+    _drift = AnimationController(vsync: this, duration: _fall)..addStatusListener(_finished);
+    _seen = widget.shown?.value ?? true;
+    widget.shown?.addListener(_shownChanged);
+    widget.shift.addListener(reviewAwake);
+  }
+
+  void _shownChanged() {
+    final seen = widget.shown!.value;
+    if (seen && !_seen) _left = skyPasses;
+    _seen = seen;
+    reviewAwake();
+  }
+
+  @override
+  void didUpdateWidget(SeasonSky old) {
+    super.didUpdateWidget(old);
+    if (old.shown != widget.shown) {
+      old.shown?.removeListener(_shownChanged);
+      widget.shown?.addListener(_shownChanged);
+    }
+    if (old.shift != widget.shift) {
+      old.shift.removeListener(reviewAwake);
+      widget.shift.addListener(reviewAwake);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.shown?.removeListener(_shownChanged);
+    widget.shift.removeListener(reviewAwake);
+    _drift.dispose();
+    super.dispose();
+  }
+
+  @override
+  void awakeChanged() {
+    if (awake) {
+      _drift.forward(from: _drift.value);
+    } else {
+      _drift.stop();
+    }
+  }
+
+  void _finished(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _base += _travel;
+    _drift.value = 0;
+    _left--;
+    if (_left > 0 && awake) {
+      _drift.forward(from: 0);
+    } else {
+      reviewAwake();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    if (c.season == Season.none) return const SizedBox.shrink();
+    final top = MediaQuery.paddingOf(context).top;
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: _SkyPainter(pal: c, drift: _drift, shift: widget.shift, base: () => _base, top: top, garland: widget.garland && c.season == Season.newYear, depth: widget.depth + top),
+        ),
+      ),
+    );
+  }
+}
+
+class _SkyPainter extends CustomPainter {
+  _SkyPainter({required this.pal, required this.drift, required this.shift, required this.base, required this.top, required this.garland, required this.depth}) : super(repaint: Listenable.merge([drift, shift]));
+  final Pal pal;
+  final Animation<double> drift;
+  final ValueListenable<double> shift;
+  final double Function() base;
+  final double top;
+  final bool garland;
+  final double depth;
+
+  static final _snow = _makeSpecks(7, 42);
+  static final _petals = _makeSpecks(11, 20);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (shift.value >= depth) return;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.translate(0, -max(0.0, shift.value));
+    final area = Rect.fromLTWH(0, 0, size.width, depth);
+    canvas.drawRect(area.inflate(1), Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pal.skyTop, pal.skyTop.withValues(alpha: 0)], stops: const [0.1, 1]).createShader(area));
+    final way = base() + _travel * _glide(drift.value);
+    pal.season == Season.spring ? _spring(canvas, size, way) : _flakes(canvas, size, way);
+    if (garland) paintGarland(canvas, size.width, top + 1, way, pal.dark);
+    canvas.restore();
+  }
+
+  double _alpha(double y) => (1 - y / depth).clamp(0.0, 1.0);
+
+  void _flakes(Canvas canvas, Size size, double way) {
+    final paint = Paint()..isAntiAlias = true;
+    final pen = Pen(canvas);
+    final span = depth + 16;
+    for (final f in _snow) {
+      final y = (f.y * span + way * f.speed) % span - 8;
+      final x = f.x * size.width + sin(way * 0.018 + f.phase) * f.sway;
+      final alpha = 0.95 * _alpha(y);
+      if (f.big) {
+        paintCrystal(pen, x, y, 3.4 + 2.6 * f.size, pal.flake.withValues(alpha: alpha).toARGB32(), 1.1);
+      } else {
+        canvas.drawCircle(Offset(x, y), 1.7 * f.size + 0.2, paint..color = pal.flake.withValues(alpha: alpha * 0.85));
+      }
+    }
+  }
+
+  void _spring(Canvas canvas, Size size, double way) {
+    final paint = Paint()..isAntiAlias = true;
+    final span = depth + 24;
+    for (final f in _petals) {
+      final y = (f.y * span + way * f.speed * 0.8) % span - 12;
+      final x = f.x * size.width + sin(way * 0.014 + f.phase) * f.sway * 1.8;
+      canvas.save();
+      canvas.translate(x, y);
+      canvas.rotate(f.phase + way * 0.012 * f.speed);
+      canvas.scale(f.size * 1.05, f.size * (0.72 + 0.28 * cos(way * 0.03 + f.phase)));
+      canvas.drawPath(shape('M0 -6 C4.4 -4 4.8 2 1.2 6 L0 4.8 L-1.2 6 C-4.8 2 -4.4 -4 0 -6 Z'), paint..color = pal.flake.withValues(alpha: 0.85 * _alpha(y)));
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SkyPainter old) => old.pal != pal || old.top != top || old.garland != garland || old.depth != depth;
+}
+
+const _bulbs = [0xFFE0454F, 0xFFF2AE3C, 0xFF35A06B, 0xFF4794E0];
+
+void paintGarland(Canvas canvas, double width, double top, double way, bool dark) {
+  final swags = max(3, (width / 120).round());
+  final step = width / swags;
+  final wire = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1.4
+    ..color = dark ? const Color(0xFF6D8FA0) : const Color(0xFF4F7A68);
+  final path = Path()..moveTo(0, top);
+  for (var i = 0; i < swags; i++) {
+    path.quadraticBezierTo((i + 0.5) * step, top + 17, (i + 1) * step, top);
+  }
+  canvas.drawPath(path, wire);
+  final glow = Paint();
+  var n = 0;
+  for (var i = 0; i < swags; i++) {
+    for (final t in const [0.12, 0.37, 0.63, 0.88]) {
+      final x = (i + t) * step;
+      final y = top + 17 * 2 * t * (1 - t);
+      final color = Color(_bulbs[n % _bulbs.length]);
+      final light = 0.5 + 0.5 * sin(way * 0.035 + n * 1.7);
+      canvas.drawCircle(Offset(x, y + 5), 7, glow..color = color.withValues(alpha: (dark ? 0.24 : 0.16) * light));
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, y + 1.4), width: 3.2, height: 3), const Radius.circular(0.8)), glow..color = wire.color);
+      canvas.save();
+      canvas.translate(x, y + 2.4);
+      canvas.drawPath(shape('M-1.8 0 C-4 3 -3.4 8 0 9 C3.4 8 4 3 1.8 0 Z'), glow..color = Color.lerp(color, Colors.white, 0.18 * light)!);
+      canvas.drawCircle(const Offset(-0.9, 3.8), 0.8, glow..color = Colors.white.withValues(alpha: 0.75));
+      canvas.restore();
+      n++;
+    }
+  }
+}
+
+class BarEdge extends StatelessWidget {
+  const BarEdge({super.key, required this.radius});
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    if (c.season == Season.none) return const SizedBox.shrink();
+    return IgnorePointer(child: RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: _EdgePainter(c, radius))));
+  }
+}
+
+class _EdgePainter extends CustomPainter {
+  const _EdgePainter(this.pal, this.radius);
+  final Pal pal;
+  final double radius;
+
+  double _edge(double x, double width) {
+    final near = min(x, width - x);
+    if (near >= radius) return 0;
+    final d = radius - near;
+    return radius - sqrt(max(0, radius * radius - d * d));
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) => pal.season == Season.spring ? _grass(canvas, size) : _drift(canvas, size);
+
+  void _drift(Canvas canvas, Size size) {
+    const start = 11.0;
+    final end = size.width - start;
+    double fade(double x) => (min(x - start, end - x) / 30).clamp(0.0, 1.0);
+    double high(double x) => (3.2 + 1.5 * sin(x / 19 + 1) + 1.1 * sin(x / 8.3)) * sqrt(fade(x));
+    double low(double x) => (3 + 1.6 * sin(x / 11 + 2) + 1.3 * sin(x / 5.1)) * fade(x);
+    final path = Path()..moveTo(start, _edge(start, size.width));
+    for (var x = start; x <= end; x += 2) {
+      path.lineTo(x, _edge(x, size.width) - high(x));
+    }
+    for (var x = end; x >= start; x -= 2) {
+      path.lineTo(x, _edge(x, size.width) + low(x));
+    }
+    path.close();
+    canvas.drawPath(path.shift(const Offset(0, 1.2)), Paint()..color = pal.snowShade);
+    canvas.drawPath(path, Paint()..color = pal.snow);
+  }
+
+  void _grass(Canvas canvas, Size size) {
+    final r = Random(5);
+    final blade = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.9;
+    final pen = Pen(canvas);
+    const greens = [Color(0xFF3E9B63), Color(0xFF5DB37C), Color(0xFF2F8557)];
+    var n = 0;
+    for (var x = 26.0; x < size.width - 24; x += 9 + r.nextDouble() * 9) {
+      final y = _edge(x, size.width) + 1;
+      final h = 5 + r.nextDouble() * 4;
+      for (var i = -1; i <= 1; i++) {
+        canvas.drawPath(
+            Path()
+              ..moveTo(x + i * 1.6, y)
+              ..quadraticBezierTo(x + i * 2, y - h * 0.6, x + i * 4.2, y - h * (i == 0 ? 1.15 : 0.85)),
+            blade..color = greens[(n + i + 1) % 3]);
+      }
+      if (n % 5 == 2) {
+        canvas.drawLine(Offset(x + 6, y), Offset(x + 6, y - 7), blade..color = greens[2]);
+        paintBlossom(pen, x + 6, y - 9, 2.3, n % 2 == 0 ? 0xFFF08DB2 : 0xFFFFFFFF, 0xFFFFC23D);
+      }
+      n++;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EdgePainter old) => old.pal != pal || old.radius != radius;
+}

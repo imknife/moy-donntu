@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import '../data/ace_client.dart';
 import '../data/api.dart';
 import '../data/resources.dart';
+import 'art.dart';
 import 'derived.dart';
+import 'fox.dart';
+import 'icon_pad.dart';
 import 'icons.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'type_settings.dart';
 import 'widgets.dart';
@@ -125,7 +129,7 @@ class PillButton extends StatelessWidget {
       label: label,
       onTap: onTap,
       child: Container(
-        height: 40,
+        height: 44,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(color: selected ? c.segmentOn : c.surface, borderRadius: rounded(12)),
         child: Row(
@@ -178,11 +182,11 @@ class EmptyBox extends StatelessWidget {
     final c = context.pal;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
       decoration: surfaceDecoration(c, 16),
       child: Column(
         children: [
-          if (icon != null) ...[AppIcon(icon!, size: 36, color: c.muted), const SizedBox(height: 10)],
+          if (icon != null) ...[EmptyArt(icon!), const SizedBox(height: 12)],
           Text(title.cased, textAlign: TextAlign.center, style: T.heading.copyWith(color: c.text)),
           if (text != null) ...[const SizedBox(height: 6), Text(text!.cased, textAlign: TextAlign.center, style: T.body.copyWith(color: c.muted))],
           if (actionLabel != null && onAction != null) ...[const SizedBox(height: 16), PrimaryButton(label: actionLabel!, onTap: onAction)],
@@ -192,12 +196,31 @@ class EmptyBox extends StatelessWidget {
   }
 }
 
+class EmptyArt extends StatelessWidget {
+  const EmptyArt(this.icon, {super.key});
+  final String icon;
+
+  @override
+  Widget build(BuildContext context) {
+    if (icon != 'sun') return IconPad(icon, size: 64, iconSize: 30, radius: 18);
+    if (context.pal.pet) return const CustomPaint(size: Size(124, 92), painter: FoxPainter(FoxLook(mode: FoxMode.sleep)));
+    return const Art('sun', size: 76);
+  }
+}
+
 class SkeletonBox extends StatelessWidget {
   const SkeletonBox({super.key, this.height = 64});
   final double height;
 
   @override
   Widget build(BuildContext context) => Container(height: height, decoration: BoxDecoration(color: context.pal.track, borderRadius: BorderRadius.circular(16)));
+}
+
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
+
+  @override
+  Widget build(BuildContext context) => Column(children: [for (var i = 0; i < 3; i++) const Padding(padding: EdgeInsets.only(bottom: 8), child: SkeletonBox())]);
 }
 
 class ErrorBox extends StatelessWidget {
@@ -236,23 +259,24 @@ class _ResourceViewState<D> extends State<ResourceView<D>> {
   D? _last;
 
   @override
-  Widget build(BuildContext context) {
-    final resource = widget.resource;
-    final builder = widget.builder;
-    return ValueListenableBuilder<ResourceState<D>>(
-      valueListenable: resource,
-      builder: (context, state, _) {
-        final data = state.data;
-        if (data != null) {
-          _last = data;
-          return builder(context, data);
-        }
-        final previous = _last;
-        if (widget.keepPrevious && previous != null && state.error == null) return builder(context, previous);
-        if (state.error != null && !state.loading) return ErrorBox(error: state.error!, onRetry: () => resource.refresh());
-        return Column(children: [for (var i = 0; i < 3; i++) const Padding(padding: EdgeInsets.only(bottom: 8), child: SkeletonBox())]);
-      },
-    );
+  Widget build(BuildContext context) => ValueListenableBuilder<ResourceState<D>>(
+        valueListenable: widget.resource,
+        builder: (context, state, _) {
+          final shown = _shown(context, state);
+          return Settle(ready: shown != null, child: shown ?? const _Skeleton());
+        },
+      );
+
+  Widget? _shown(BuildContext context, ResourceState<D> state) {
+    final data = state.data;
+    if (data != null) {
+      _last = data;
+      return widget.builder(context, data);
+    }
+    final previous = _last;
+    if (widget.keepPrevious && previous != null && state.error == null) return widget.builder(context, previous);
+    if (state.error != null && !state.loading) return ErrorBox(error: state.error!, onRetry: () => widget.resource.refresh());
+    return null;
   }
 }
 
@@ -297,14 +321,7 @@ class IconTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.pal;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
-      alignment: Alignment.center,
-      child: AppIcon(icon, size: size / 2, color: c.text),
-    );
+    return IconPad(icon, size: size, iconSize: size / 2);
   }
 }
 

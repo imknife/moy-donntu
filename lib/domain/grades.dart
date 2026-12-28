@@ -32,26 +32,26 @@ String examDate(String? value) {
   return m != null ? '${m[3]}.${m[2]}.${m[1]}' : (value ?? '');
 }
 
-String _normal(String text) => text.toLowerCase().replaceAll(RegExp(r'[^а-яёa-z0-9]+'), ' ').trim();
+String normalText(String text) => text.toLowerCase().replaceAll(RegExp(r'[^а-яёa-z0-9]+'), ' ').trim();
 
 List<ZachRow> rowsForSubject(ZachBook? book, String subject) {
-  final target = _normal(subject);
+  final target = normalText(subject);
   if (book == null || target.isEmpty) return const [];
-  final exact = [for (final row in book.rows) if (_normal(row.dis) == target) row];
+  final exact = [for (final row in book.rows) if (normalText(row.dis) == target) row];
   if (exact.isNotEmpty) return _bySemDesc(exact);
   final rows = [
     for (final row in book.rows)
-      if (_normal(row.dis).contains(target) || target.contains(_normal(row.dis))) row,
+      if (normalText(row.dis).contains(target) || target.contains(normalText(row.dis))) row,
   ];
   return _bySemDesc(rows);
 }
 
 List<ZachRow> rowsOfDiscipline(ZachBook? book, String name, [int? sem]) {
-  final target = _normal(name);
+  final target = normalText(name);
   if (book == null || target.isEmpty) return const [];
   return _bySemDesc([
     for (final row in book.rows)
-      if (_normal(row.dis) == target && (sem == null || row.sem == sem)) row,
+      if (normalText(row.dis) == target && (sem == null || row.sem == sem)) row,
   ]);
 }
 
@@ -107,7 +107,7 @@ List<(ZachRow, List<ZachRow>)> groupCourseWork(List<ZachRow> rows) {
       if (!isCourseWork(row)) (row, <ZachRow>[]),
   ];
   for (final row in rows.where(isCourseWork)) {
-    final index = groups.indexWhere((g) => g.$1.sem == row.sem && _normal(g.$1.dis) == _normal(row.dis));
+    final index = groups.indexWhere((g) => g.$1.sem == row.sem && normalText(g.$1.dis) == normalText(row.dis));
     if (index >= 0) {
       groups[index].$2.add(row);
     } else {

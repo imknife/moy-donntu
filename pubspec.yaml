@@ -1,12 +1,13 @@
 name: flutter_lab
 description: "Мой ДонНТУ: неофициальное приложение с расписанием ДонНТУ"
 publish_to: 'none'
-version: 1.0.0+21
+version: 1.0.0+22
 
 environment:
   sdk: ^3.13.7
 
 dependencies:
+  crypto: 3.0.8
   file_picker: 13.3.0
   flutter:
     sdk: flutter

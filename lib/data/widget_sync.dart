@@ -12,6 +12,7 @@ import '../domain/subject_card.dart';
 import '../domain/time_utils.dart';
 import 'app_controller.dart';
 import 'config.dart';
+import 'feed.dart';
 import 'native_bridge.dart';
 import 'schedule_model.dart';
 import 'session_items.dart';
@@ -21,7 +22,7 @@ const widgetDays = 21;
 
 const widgetRows = 20;
 
-Map<String, dynamic> widgetSnapshot(ScheduleModel? model, Map<String, String> names, DateTime today, Prefs prefs, Selection selection, int nowMillis, {String? apiUrl, String teacher = '', List<ExamTopic> topics = const [], List<Deadline> deadlines = const [], SubjectCards subjects = const {}, ScheduleModel? own}) {
+Map<String, dynamic> widgetSnapshot(ScheduleModel? model, Map<String, String> names, DateTime today, Prefs prefs, Selection selection, int nowMillis, {String? apiUrl, String teacher = '', List<ExamTopic> topics = const [], List<Deadline> deadlines = const [], SubjectCards subjects = const {}, ScheduleModel? own, int feedVersion = 0}) {
   if (model == null) {
     return {'group': teacher.isNotEmpty ? teacher : 'Выберите группу', 'updatedAt': nowMillis, 'live': false, 'remind': 0, 'days': <Object>[], 'exams': own == null ? const <Object>[] : widgetExams(own, today, topics, subjects), 'deadlines': widgetDeadlines(deadlines)};
   }
@@ -58,6 +59,8 @@ Map<String, dynamic> widgetSnapshot(ScheduleModel? model, Map<String, String> na
     'groupCode': forTeacher ? '' : model.pkg.code,
     'seen': forTeacher ? 0 : model.pkg.version,
     'apiUrl': apiUrl ?? '',
+    'feedUrl': dataFeed,
+    'feedVersion': feedVersion,
     'days': days,
     'exams': widgetExams(own ?? model, today, topics, subjects),
     'deadlines': widgetDeadlines(deadlines),
@@ -114,7 +117,7 @@ class WidgetSync {
   Future<void> publish() {
     final teacher = _app.store.prefs.value.activeTeacher;
     final source = teacher.isEmpty ? _app.model.value : _app.teacherModel.value;
-    final snapshot = widgetSnapshot(source, _app.names, _app.clock.value.today, _app.store.prefs.value, _app.store.selection.value, DateTime.now().millisecondsSinceEpoch, apiUrl: AppConfig.apiUrl, teacher: teacher, topics: _app.store.topics.value, deadlines: _app.store.deadlines.value, subjects: _app.store.subjects.value, own: _app.model.value);
+    final snapshot = widgetSnapshot(source, _app.names, _app.clock.value.today, _app.store.prefs.value, _app.store.selection.value, DateTime.now().millisecondsSinceEpoch, apiUrl: AppConfig.apiUrl, teacher: teacher, topics: _app.store.topics.value, deadlines: _app.store.deadlines.value, subjects: _app.store.subjects.value, own: _app.model.value, feedVersion: _app.bytes.version);
     final fingerprint = snapshotFingerprint(snapshot);
     final json = jsonEncode(snapshot);
     _queue = _queue.catchError((Object _) {}).then((_) async {
@@ -130,27 +133,26 @@ class WidgetSync {
     final prefs = _app.store.prefs.value;
     final today = _app.clock.value.today;
     final now = _app.clock.now().millisecondsSinceEpoch;
-    final exams = prefs.examAlerts ? examNotes(session: upcomingSession(own, today, 0), nowMillis: now) : const <EveningNote>[];
-    final taken = {for (final n in exams) n.at};
+    final exams = prefs.examAlerts ? examNotes(session: upcomingSession(own, today, 0), nowMillis: now, topics: _app.store.topics.value) : const <EveningNote>[];
+    final taken = {for (final n in exams) if (n.title.startsWith('Завтра')) n.at};
     return [
       if (prefs.evening && model != null) ...eveningNotes(items: model.items, today: today, nowMillis: now).where((n) => !taken.contains(n.at)),
       ...exams,
+      if (prefs.ticketAlerts) ...ticketNotes(session: upcomingSession(own, today, 0), topics: _app.store.topics.value, today: today, nowMillis: now),
       if (prefs.markAlerts) ...markNotes(lessons: (day) => countedLessons(own.items(day)).toList(), today: today, nowMillis: now),
     ];
   }
 
   Future<void> _syncEvening(ScheduleModel? model) async {
     final notes = _notes(model);
-    final key = notes.map((n) => '${n.id}|${n.at}|${n.title}|${n.body}').join('\n');
+    final key = notes.map((n) => '${n.id}|${n.at}|${n.title}|${n.body}|${n.page}').join('\n');
     if (key == _evening) return;
-    for (final (base, count) in const [(eveningIdBase, eveningDays), (examIdBase, examNotesLimit), (markIdBase, eveningDays)]) {
-      for (var i = 0; i < count; i++) {
-        await _bridge.cancelManual(base + i);
-      }
-    }
-    for (final n in notes) {
-      await _bridge.scheduleManual(n.id, n.at, n.title, n.body);
-    }
-    _evening = key;
+    final live = {for (final n in notes) n.id};
+    final stale = [
+      for (final (base, count) in const [(eveningIdBase, eveningDays), (examIdBase, examNotesLimit), (markIdBase, eveningDays), (ticketIdBase, eveningDays)])
+        for (var i = 0; i < count; i++)
+          if (!live.contains(base + i)) base + i,
+    ];
+    if (await _bridge.replaceManual(stale, [for (final n in notes) (id: n.id, at: n.at, title: n.title, body: n.body, page: n.page)])) _evening = key;
   }
 }

@@ -190,7 +190,7 @@ void main() {
     expect(find.text('ЗАЧЁТЫ'), findsOneWidget);
     await go(tester, '/exam?subject=${Uri.encodeQueryComponent('Дискретная математика')}');
     expect(find.text('0 %'), findsOneWidget);
-    await tester.tap(find.text('Графы').first);
+    await tester.tap(find.bySemanticsLabel('Не смотрел: Графы'));
     await tester.pumpAndSettle();
     expect(find.text('50 %'), findsOneWidget);
     expect(c.store.topics.value.first.done, isTrue);

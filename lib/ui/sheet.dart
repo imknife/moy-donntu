@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import 'icon_pad.dart';
 import 'icons.dart';
 import 'motion.dart';
 import 'theme.dart';
@@ -15,16 +18,81 @@ Future<R?> showAppSheet<R>(
   bool scrollable = true,
 }) {
   final c = context.pal;
-  return showModalBottomSheet<R>(
-    context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
+  final navigator = Navigator.of(context);
+  final words = MaterialLocalizations.of(context);
+  final motion = SpringController(vsync: navigator, duration: Motion.move);
+  return navigator.push(_SheetRoute<R>(
+    motion: motion,
+    capturedThemes: InheritedTheme.capture(from: context, to: navigator.context),
+    barrierLabel: words.scrimLabel,
+    barrierOnTapHint: words.scrimOnTapHint(words.bottomSheetLabel),
     backgroundColor: c.background,
-    barrierColor: Colors.black.withValues(alpha: 0.45),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-    clipBehavior: Clip.antiAlias,
-    builder: (ctx) => AppSheet(title: title, subtitle: subtitle, tall: tall, scrollable: scrollable, child: Builder(builder: builder)),
-  );
+    builder: (ctx) => _SheetPull(motion: motion, child: AppSheet(title: title, subtitle: subtitle, tall: tall, scrollable: scrollable, child: Builder(builder: builder))),
+  ));
+}
+
+class _SheetRoute<R> extends ModalBottomSheetRoute<R> {
+  _SheetRoute({required SpringController motion, required super.builder, super.capturedThemes, super.barrierLabel, super.barrierOnTapHint, super.backgroundColor})
+      : super(
+          isScrollControlled: true,
+          useSafeArea: true,
+          modalBarrierColor: Colors.black.withValues(alpha: 0.45),
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+          clipBehavior: Clip.antiAlias,
+          transitionAnimationController: motion,
+          sheetAnimationStyle: const AnimationStyle(curve: Curves.linear, reverseCurve: Curves.linear),
+        );
+
+  @override
+  AnimationController createAnimationController() {
+    final motion = super.createAnimationController();
+    willDisposeAnimationController = true;
+    return motion;
+  }
+}
+
+class _SheetPull extends StatefulWidget {
+  const _SheetPull({required this.motion, required this.child});
+  final SpringController motion;
+  final Widget child;
+
+  @override
+  State<_SheetPull> createState() => _SheetPullState();
+}
+
+class _SheetPullState extends State<_SheetPull> {
+  bool _pulled = false;
+
+  double get _height => context.size?.height ?? 1;
+
+  void _pull(double delta) {
+    _pulled = true;
+    widget.motion.value -= delta / _height;
+  }
+
+  Future<void> _drop(double speed) async {
+    _pulled = false;
+    final leave = speed > 700 || (speed > -200 && widget.motion.value < 0.6);
+    if (leave) widget.motion.carry(-speed / _height);
+    if (leave && await Navigator.of(context).maybePop() && mounted && ModalRoute.of(context)?.isCurrent != true) return;
+    if (!mounted) return;
+    widget.motion.carry(0);
+    unawaited(widget.motion.forward());
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+    if (n is OverscrollNotification && n.dragDetails != null && n.overscroll < 0) _pull(-n.overscroll);
+    if (n is ScrollUpdateNotification && _pulled && n.dragDetails != null && (n.scrollDelta ?? 0) > 0) _pull(-n.scrollDelta!);
+    if (n is ScrollEndNotification && _pulled) unawaited(_drop(n.dragDetails?.primaryVelocity ?? 0));
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: ScrollConfiguration(behavior: ScrollConfiguration.of(context).copyWith(overscroll: false), child: widget.child),
+      );
 }
 
 class AppSheet extends StatelessWidget {
@@ -60,12 +128,17 @@ class AppSheet extends StatelessWidget {
             label: 'Закрыть',
             onTap: () => Navigator.of(context).maybePop(),
             child: Container(
-              width: 36,
-              height: 36,
-              margin: const EdgeInsets.only(top: 2),
-              decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: AppIcon('close', size: 18, color: c.text),
+              width: 44,
+              height: 44,
+              alignment: Alignment.topRight,
+              child: Container(
+                width: 36,
+                height: 36,
+                margin: const EdgeInsets.only(top: 2),
+                decoration: BoxDecoration(color: c.surface, shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: AppIcon('close', size: 18, color: c.text),
+              ),
             ),
           ),
         ],
@@ -141,13 +214,7 @@ class SheetSwitchRow extends StatelessWidget {
           child: Row(
             children: [
               if (icon != null) ...[
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
-                  alignment: Alignment.center,
-                  child: AppIcon(icon!, size: 20, color: c.text),
-                ),
+                IconPad(icon!, size: 36, iconSize: 20),
                 const SizedBox(width: 12),
               ],
               Expanded(
@@ -176,10 +243,10 @@ class SwitchPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    final duration = context.motionEnabled ? const Duration(milliseconds: 220) : Duration.zero;
+    final duration = context.moving(Motion.move);
     return AnimatedContainer(
       duration: duration,
-      curve: Curves.easeOutCubic,
+      curve: Motion.enter,
       width: 48,
       height: 28,
       padding: const EdgeInsets.all(3),
@@ -187,7 +254,7 @@ class SwitchPill extends StatelessWidget {
       decoration: BoxDecoration(color: value ? c.link : (c.dark ? c.switchOff : c.track), borderRadius: rounded(14)),
       child: AnimatedContainer(
         duration: duration,
-        curve: Curves.easeOutCubic,
+        curve: Motion.enter,
         width: 22,
         height: 22,
         decoration: BoxDecoration(color: value ? c.onLink : (c.dark ? c.switchThumb : c.surface), shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: value ? 0.18 : 0.1), blurRadius: 3, offset: const Offset(0, 1))]),
@@ -247,13 +314,13 @@ class SheetChip extends StatelessWidget {
       label: label,
       onTap: onTap,
       child: AnimatedContainer(
-        duration: context.motionEnabled ? const Duration(milliseconds: 180) : Duration.zero,
-        curve: Curves.easeOutCubic,
-        constraints: const BoxConstraints(minHeight: 40),
+        duration: context.moving(Motion.fade),
+        curve: Motion.enter,
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         decoration: BoxDecoration(color: selected ? c.segmentOn : c.surface, borderRadius: rounded(20)),
         child: AnimatedDefaultTextStyle(
-          duration: context.motionEnabled ? const Duration(milliseconds: 180) : Duration.zero,
+          duration: context.moving(Motion.fade),
           style: T.captionSemi.copyWith(color: selected ? c.segmentOnText : c.text),
           child: Text(label),
         ),
@@ -328,9 +395,9 @@ class SelectorPill extends StatelessWidget {
       label: '$label: $value',
       onTap: onTap,
       child: Container(
-        height: 40,
+        height: 44,
         padding: const EdgeInsets.fromLTRB(14, 0, 10, 0),
-        decoration: surfaceDecoration(c, 20),
+        decoration: surfaceDecoration(c, 22),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

@@ -39,7 +39,9 @@ void main() {
           'subjects': jsonEncode({'Программирование': {'short': 'Прога', 'color': accentPresets[2], 'labsTotal': 8, 'labsDone': 3, 'missLimit': 6}}),
           'exam-results': jsonEncode([{'subject': 'Иностранный язык', 'kind': 'credit', 'mark': 1}]),
           'deadlines': jsonEncode([{'id': 'd', 'title': 'Лабораторная 4', 'due': '2027-01-14', 'createdAt': '', 'subject': subject, 'steps': [{'title': 'Код', 'done': true}, {'title': 'Отчёт'}]}]),
-          'exam-topics': jsonEncode([for (final (i, t) in ['Множества', 'Графы', 'Деревья', 'Автоматы'].indexed) {'id': 't$i', 'subject': subject, 'title': t, 'done': i == 0, 'answer': 'Ответ на билет'}]),
+          'exam-topics': jsonEncode([for (final (i, t) in ['Множества', 'Графы', 'Деревья', 'Автоматы'].indexed) {'id': 't$i', 'subject': subject, 'title': t, 'done': i == 0, if (i == 1) 'due': '2027-01-13', 'answer': 'Ответ на билет'}]),
+          'study-log': jsonEncode([{'date': '2027-01-13', 'subject': subject, 'minutes': 75}]),
+          'asked': jsonEncode([{'id': 'a', 'subject': subject, 'date': '2027-01-13', 'text': 'Доказать теорему Эйлера'}]),
         },
       );
       await tester.binding.setSurfaceSize(const Size(420, 1100));
@@ -61,6 +63,10 @@ void main() {
         ('cards', '/cards?subject=${Uri.encodeQueryComponent(subject)}'),
         ('ticket', '/ticket?subject=${Uri.encodeQueryComponent(subject)}'),
         ('results', '/results'),
+        ('mock', '/mock?subject=${Uri.encodeQueryComponent(subject)}'),
+        ('focus', '/focus?subject=${Uri.encodeQueryComponent(subject)}'),
+        ('recap', '/recap'),
+        ('rooms', '/rooms'),
         ('subjects', '/subjects'),
         ('deadlines', '/deadlines'),
         ('room', '/room?room=11.243&date=2027-01-13'),
@@ -75,6 +81,14 @@ void main() {
       ]) {
         await go(tester, route);
         await shot(name);
+        if (name == 'exam') {
+          await tester.tap(find.bySemanticsLabel('Добавить билеты'));
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField), '1. Множества\nСовокупность объектов\n2. Графы\n3. Деревья\n4. Автоматы\n5. Языки');
+          await shot('exam_import');
+          await tester.tap(find.bySemanticsLabel('Закрыть'));
+          await tester.pumpAndSettle();
+        }
         if (name == 'own') {
           await tester.tap(find.text('Добавить'));
           await shot('own_sheet');
@@ -84,6 +98,19 @@ void main() {
       }
       await go(tester, '/lesson?date=2027-01-14&group=ПИ-25а&sub=1&slot=0&key=${Uri.encodeQueryComponent(c.model.value!.items(DateTime.utc(2027, 1, 14)).first.key)}');
       await shot('lesson');
+      final day = await makeController(group: 'ПИ-25а', subgroup: 1, now: DateTime.utc(2027, 1, 14, 3, 30), stored: {
+        'preferences': jsonEncode({'theme': theme, 'onboarded': true, 'startScreen': 'home'}),
+        'exam-topics': jsonEncode([for (final (i, t) in ['Множества', 'Графы'].indexed) {'id': 't$i', 'subject': subject, 'title': t, 'done': i == 0}]),
+        'exam-results': jsonEncode([]),
+      });
+      await tester.pumpWidget(RepaintBoundary(key: key, child: App(key: UniqueKey(), controller: day)));
+      await tester.pump();
+      final third = tester.ensureSemantics();
+      await tester.tap(find.bySemanticsLabel('Обзор'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Взять с собой'));
+      await shot('exam_day');
+      third.dispose();
       final study = await makeController(
         group: 'ПИ-25а',
         subgroup: 1,

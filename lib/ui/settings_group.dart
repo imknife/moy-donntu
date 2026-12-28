@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'derived.dart';
+import 'icon_pad.dart';
 import 'icons.dart';
 import 'theme.dart';
 import 'type_settings.dart';
@@ -104,13 +105,7 @@ class SettingsRow extends StatelessWidget {
         child: Row(
           children: [
             if (icon != null) ...[
-              Container(
-                width: _iconBox,
-                height: _iconBox,
-                decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
-                alignment: Alignment.center,
-                child: AppIcon(icon!, size: 18, color: c.text),
-              ),
+              IconPad(icon!, size: _iconBox),
               const SizedBox(width: 12),
             ],
             Expanded(

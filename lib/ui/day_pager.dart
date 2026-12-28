@@ -3,12 +3,14 @@ import 'package:flutter/material.dart';
 import '../data/schedule_model.dart';
 import '../domain/time_utils.dart';
 import 'attendance_page.dart';
+import 'common.dart';
 import 'derived.dart';
-import 'icons.dart';
 import 'lesson_card.dart';
+import 'motion.dart';
 import 'schedule_env.dart';
 import 'scope.dart';
 import 'theme.dart';
+import 'week_slide.dart';
 
 final DateTime pagerAnchor = DateTime.utc(2020, 1, 1);
 const int pagerCount = 365 * 16;
@@ -33,6 +35,7 @@ class _DayPagerState extends State<DayPager> {
   int _token = 0;
   bool _busy = false;
   bool _internal = false;
+  bool _held = false;
 
   @override
   void initState() {
@@ -64,8 +67,21 @@ class _DayPagerState extends State<DayPager> {
     _busy = true;
     final delta = target - _current;
     if (delta.abs() > 1) _jumpBeside(target, delta.sign);
-    await _controller.animateToPage(target, duration: const Duration(milliseconds: 240), curve: Curves.easeOutCubic);
+    await _controller.animateToPage(target, duration: Motion.page, curve: Motion.enter);
     if (token == _token) _busy = false;
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.horizontal) return false;
+    if (n is ScrollStartNotification && n.dragDetails != null) {
+      _held = true;
+      _busy = false;
+      _token++;
+    }
+    if (n is ScrollEndNotification) _held = false;
+    final page = _controller.page;
+    widget.env.dayTrack?.value = _held && page != null ? page + daysBetween(weekAnchor, pagerAnchor) : null;
+    return false;
   }
 
   void _jumpBeside(int target, int direction) => _controller.jumpToPage(target - direction);
@@ -79,11 +95,14 @@ class _DayPagerState extends State<DayPager> {
 
   @override
   Widget build(BuildContext context) {
-    return PageView.builder(
-      controller: _controller,
-      itemCount: pagerCount,
-      onPageChanged: _onPageChanged,
-      itemBuilder: (context, i) => DayPage(date: dateOfPage(i), env: widget.env, hidePast: widget.hidePast, showCancelled: widget.showCancelled, hiddenKinds: widget.hiddenKinds, showGaps: widget.showGaps),
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: PageView.builder(
+        controller: _controller,
+        itemCount: pagerCount,
+        onPageChanged: _onPageChanged,
+        itemBuilder: (context, i) => DayPage(date: dateOfPage(i), env: widget.env, hidePast: widget.hidePast, showCancelled: widget.showCancelled, hiddenKinds: widget.hiddenKinds, showGaps: widget.showGaps),
+      ),
     );
   }
 }
@@ -160,13 +179,13 @@ class DayBlocks {
             isToday: isToday && sameDay(row.date, date),
             onOpen: env.openLesson,
             onMenu: env.lessonMenu,
-            footer: env.marking ? MarkRow(app: app, date: row.date, lesson: row.item, padding: const EdgeInsets.only(left: 88, right: 12)) : null,
+            footer: env.marking ? MarkRow(app: app, date: row.date, lesson: row.item, padding: EdgeInsets.only(left: 50 + hourColumn(context), right: 12)) : null,
           ));
         case GapRow():
           island.add(GapTile(minutes: row.minutes));
         case EmptyRow():
           flush();
-          blocks.add(_Empty(row));
+          blocks.add(EmptyDay(title: row.title, text: row.text));
         case CancelledRow():
           flush();
           blocks.add(CancelledCard(row: row, onOpen: env.openCancelled));
@@ -174,7 +193,7 @@ class DayBlocks {
       previous = row;
     }
     flush();
-    if (blocks.isEmpty) blocks.add(const _Empty(EmptyRow('Всё скрыто фильтром')));
+    if (blocks.isEmpty) blocks.add(const EmptyDay(title: 'Всё скрыто фильтром'));
     if (env.marking && !date.isAfter(env.clock.value.today)) blocks.add(MarkAllButton(app: app, date: date, items: env.shown(date)));
     return blocks;
   }
@@ -206,24 +225,26 @@ class _Hairline extends StatelessWidget {
       );
 }
 
-class _Empty extends StatelessWidget {
-  const _Empty(this.row);
-  final EmptyRow row;
+class EmptyDay extends StatelessWidget {
+  const EmptyDay({super.key, required this.title, this.text});
+  final String title;
+  final String? text;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
     return Container(
+      width: double.infinity,
       padding: const EdgeInsets.symmetric(vertical: 44, horizontal: 12),
       decoration: surfaceDecoration(c, 16),
       child: Column(
         children: [
-          AppIcon('sun', size: 48, color: c.muted),
+          const EmptyArt('sun'),
           const SizedBox(height: 16),
-          Text(row.title, textAlign: TextAlign.center, style: T.heading.copyWith(color: c.text)),
-          if (row.text != null) ...[
+          Text(title, textAlign: TextAlign.center, style: T.heading.copyWith(color: c.text)),
+          if (text != null) ...[
             const SizedBox(height: 10),
-            Text(row.text!, textAlign: TextAlign.center, style: T.body.copyWith(color: c.muted)),
+            Text(text!, textAlign: TextAlign.center, style: T.body.copyWith(color: c.muted)),
           ],
         ],
       ),

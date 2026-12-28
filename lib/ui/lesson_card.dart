@@ -14,6 +14,9 @@ import 'derived.dart';
 import 'icons.dart';
 import 'theme.dart';
 import 'type_settings.dart';
+import 'widgets.dart' show scaled;
+
+double hourColumn(BuildContext context) => math.min(scaled(context, 38), 52);
 
 String kindGlyph(String kind) => switch (kind) {
       'lab' => 'lab',
@@ -98,15 +101,15 @@ class _CardBody extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 38,
+              width: hourColumn(context),
               child: Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(shortTime(item.bell.start), style: T.captionSemi.copyWith(color: live ? c.link : (past ? c.muted : c.text))),
+                    _Hour(shortTime(item.bell.start), style: T.captionSemi.copyWith(color: live ? c.link : (past ? c.muted : c.text))),
                     const SizedBox(height: 2),
-                    Text(shortTime(item.bell.end), style: T.micro.copyWith(color: c.muted)),
+                    _Hour(shortTime(item.bell.end), style: T.micro.copyWith(color: c.muted)),
                   ],
                 ),
               ),
@@ -165,6 +168,15 @@ class _CardBody extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Hour extends StatelessWidget {
+  const _Hour(this.text, {required this.style});
+  final String text;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(text, maxLines: 1, softWrap: false, style: style));
 }
 
 class RoomLabel extends StatelessWidget {
@@ -313,15 +325,15 @@ class CancelledCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 38,
+              width: hourColumn(context),
               child: Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(shortTime(bell.start), style: T.captionSemi.copyWith(color: c.muted, decoration: TextDecoration.lineThrough)),
+                    _Hour(shortTime(bell.start), style: T.captionSemi.copyWith(color: c.muted, decoration: TextDecoration.lineThrough)),
                     const SizedBox(height: 2),
-                    Text(shortTime(bell.end), style: T.micro.copyWith(color: c.muted, decoration: TextDecoration.lineThrough)),
+                    _Hour(shortTime(bell.end), style: T.micro.copyWith(color: c.muted, decoration: TextDecoration.lineThrough)),
                   ],
                 ),
               ),

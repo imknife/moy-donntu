@@ -1,14 +1,20 @@
 class ExamResult {
-  const ExamResult({required this.subject, required this.kind, required this.mark});
+  const ExamResult({required this.subject, required this.kind, required this.mark, this.date = '', this.official = false});
+  final String date;
+  final bool official;
   final String subject;
   final String kind;
   final int mark;
 
   String get id => '$kind|$subject';
 
-  factory ExamResult.fromJson(Map<String, dynamic> j) => ExamResult(subject: j['subject'] as String, kind: j['kind'] as String? ?? 'exam', mark: (j['mark'] as num).toInt());
+  factory ExamResult.fromJson(Map<String, dynamic> j) => ExamResult(subject: j['subject'] as String, kind: j['kind'] as String? ?? 'exam', mark: (j['mark'] as num).toInt(), date: j['date'] as String? ?? '', official: j['official'] as bool? ?? false);
 
-  Map<String, dynamic> toJson() => {'subject': subject, 'kind': kind, 'mark': mark};
+  bool get failed => kind == 'credit' ? mark == 0 : mark == 2;
+
+  bool covers(String day) => !failed || date.isEmpty || date.compareTo(day) >= 0;
+
+  Map<String, dynamic> toJson() => {'subject': subject, 'kind': kind, 'mark': mark, if (date.isNotEmpty) 'date': date, if (official) 'official': true};
 }
 
 const examMarks = [5, 4, 3, 2];

@@ -21,10 +21,12 @@ class LoadedGroup {
 }
 
 class SeedBytes {
-  const SeedBytes(this.seed, this.teachers, {this.session});
+  const SeedBytes(this.seed, this.teachers, {this.session, this.version = 0, this.notes = const {}});
   final Uint8List seed;
   final Uint8List teachers;
   final Uint8List? session;
+  final int version;
+  final Map<String, ({int version, String note})> notes;
 
   SessionBook get sessionBook => sessionBookFrom(session);
 }
@@ -34,8 +36,8 @@ SessionBook sessionBookFrom(Uint8List? bytes) => bytes == null ? SessionBook.emp
 Uint8List _view(ByteData data) => data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
 
 Future<SeedBytes> readSeedBytes() async {
-  final files = await Future.wait([for (final name in const ['seed', 'teachers', 'session']) rootBundle.load('assets/seed/$name.json')]);
-  return SeedBytes(_view(files[0]), _view(files[1]), session: _view(files[2]));
+  final files = await Future.wait([for (final name in const ['seed', 'teachers', 'session', 'seed-meta']) rootBundle.load('assets/seed/$name.json')]);
+  return SeedBytes(_view(files[0]), _view(files[1]), session: _view(files[2]), version: (jsonDecode(utf8.decode(_view(files[3]))) as Map<String, dynamic>)['feed'] as int? ?? 0);
 }
 
 typedef Startup = ({List<GroupInfo> groups, LoadedGroup? loaded});

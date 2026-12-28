@@ -52,46 +52,44 @@ class ModeSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    final duration = context.motionEnabled ? const Duration(milliseconds: 220) : Duration.zero;
+    final duration = context.moving(Motion.move);
     final height = scaled(context, 34);
     final pad = compact ? 6.0 : 10.0;
     const radius = 6.0;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: c.track, borderRadius: rounded(8)),
-      child: LayoutBuilder(
+    final space = height < 38 ? (44 - height) / 2 : 3.0;
+    return LayoutBuilder(
         builder: (context, box) {
           final count = modeKinds.length;
           final widths = [for (final k in modeKinds) _textWidth(context, k) + 2 * pad];
-          var left = 0.0;
-          for (var i = 0; i < value; i++) {
-            left += widths[i] + 2;
-          }
+          final lefts = <double>[for (var i = 0; i < count; i++) 3.0 + widths.take(i).fold(0.0, (sum, w) => sum + w + 2)];
           return Stack(
             children: [
+              Positioned(left: 0, right: 0, top: space - 3, bottom: space - 3, child: DecoratedBox(decoration: BoxDecoration(color: c.track, borderRadius: rounded(8)))),
               AnimatedPositioned(
                 duration: duration,
-                curve: Curves.easeOutCubic,
-                left: left,
-                top: 0,
+                curve: Motion.enter,
+                left: lefts[value],
+                top: space,
                 width: widths[value],
                 height: height,
                 child: DecoratedBox(decoration: BoxDecoration(color: c.segmentOn, borderRadius: rounded(radius))),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < count; i++) ...[
-                    if (i > 0) const SizedBox(width: 2),
-                    _segment(context, c, i, widths[i], height, duration),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < count; i++) ...[
+                      if (i > 0) const SizedBox(width: 2),
+                      _segment(context, c, i, widths[i], height + 2 * space, duration),
+                    ],
                   ],
-                ],
+                ),
               ),
             ],
           );
         },
-      ),
-    );
+      );
   }
 
   Widget _segment(BuildContext context, Pal c, int i, double width, double height, Duration duration) {
@@ -120,12 +118,12 @@ class PeriodNav extends StatelessWidget {
     required this.selected,
     required this.mode,
     required this.onStep,
-    this.compact = false,
+    this.arrowWidth = 36,
   });
   final ValueNotifier<DateTime> selected;
   final ValueNotifier<int> mode;
   final void Function(int step) onStep;
-  final bool compact;
+  final double arrowWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -134,8 +132,8 @@ class PeriodNav extends StatelessWidget {
           label: step > 0 ? 'Следующий период' : 'Предыдущий период',
           onTap: () => onStep(step),
           child: SizedBox(
-            width: compact ? 32 : 36,
-            height: 40,
+            width: arrowWidth,
+            height: 44,
             child: Center(child: AppIcon(step > 0 ? 'chevron' : 'chevronLeft', size: 22, color: c.text)),
           ),
         );

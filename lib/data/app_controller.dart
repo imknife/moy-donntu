@@ -6,12 +6,14 @@ import 'package:flutter/foundation.dart';
 import '../domain/brand.dart';
 import '../domain/directory.dart';
 import '../domain/models.dart';
+import '../domain/official.dart';
 import '../domain/planned.dart';
 import '../domain/subject_card.dart';
 import 'ace_client.dart';
 import 'api.dart';
 import 'auth.dart';
 import 'config.dart';
+import 'feed.dart';
 import 'loader.dart';
 import 'material_files.dart';
 import 'records.dart';
@@ -21,6 +23,7 @@ import 'schedule_model.dart';
 import 'secret_store.dart';
 import 'share_files.dart';
 import 'seed_store.dart';
+import 'session_items.dart';
 import 'specs.dart';
 import 'store.dart';
 import 'teacher_package.dart';
@@ -44,6 +47,7 @@ class AppController {
   AppController({
     required this.store,
     required this.bytes,
+    this.feed,
     required List<GroupInfo> groups,
     LoadedGroup? loaded,
     MskClock? clock,
@@ -80,7 +84,61 @@ class AppController {
     store.subjects.addListener(_onSubjects);
     store.prefs.addListener(_syncTeacher);
     model.addListener(_onTeacher);
+    auth.book.addListener(_onBook);
+    model.addListener(_onBook);
+    session.addListener(_onSession);
+    store.prefs.addListener(_onSession);
     _syncTeacher();
+  }
+
+  static const _cabinetPause = 10 * 60000;
+  int _cabinetAt = 0;
+  String _gradeKey = '';
+  bool _restored = false;
+
+  Future<void> syncCabinet({bool force = false}) async {
+    if (session.value == null) return;
+    final now = clock.now().millisecondsSinceEpoch;
+    if (!force && now - _cabinetAt < _cabinetPause && now >= _cabinetAt) return;
+    _cabinetAt = now;
+    await Future.wait([auth.feed.refresh(), auth.book.refresh(), auth.passes.refresh()]);
+  }
+
+  void _onBook() {
+    final zach = auth.book.value.data;
+    final own = model.value;
+    if (session.value == null || zach == null || own == null) return;
+    store.setOfficial(officialResults(zach, [
+      for (final x in sessionItems(own))
+        if (x.lesson.lesson.kind != 'consultation') (subject: x.lesson.lesson.subject, kind: x.lesson.lesson.kind),
+    ]));
+    unawaited(_watchGrades());
+  }
+
+  void _onSession() {
+    if (!_restored) return;
+    if (session.value == null) store.setOfficial(const []);
+    unawaited(_watchGrades());
+  }
+
+  Future<void> _watchGrades() async {
+    if (!native.available) return;
+    final zach = auth.book.value.data;
+    final url = auth.ace.bookUrl;
+    if (session.value == null || !store.prefs.value.gradeAlerts) {
+      if (_gradeKey == '-') return;
+      _gradeKey = '-';
+      await native.watchAce('');
+      return;
+    }
+    if (zach == null || url == null) return;
+    final marks = currentMarks(zach);
+    final key = '${session.value}|${jsonEncode(marks)}';
+    if (key == _gradeKey) return;
+    final token = await auth.ace.token();
+    if (token == null || session.value == null || key == _gradeKey) return;
+    _gradeKey = key;
+    await native.watchAce(jsonEncode({'url': url, 'token': token, 'marks': marks}));
   }
 
   ScheduleModel teacherModelOf(String name, List<SharedLesson> lessons) {
@@ -139,8 +197,11 @@ class AppController {
   }
 
   final AppStore store;
-  final SeedBytes bytes;
-  late final SessionBook book = bytes.sessionBook;
+  SeedBytes bytes;
+  final DataFeed? feed;
+  late SessionBook book = bytes.sessionBook;
+  final ValueNotifier<int> dataVersion = ValueNotifier(0);
+  Future<bool>? _feeding;
   final ValueNotifier<List<GroupInfo>> groups;
   final ValueNotifier<ScheduleModel?> model;
   final ValueNotifier<ScheduleModel?> teacherModel = ValueNotifier(null);
@@ -181,9 +242,11 @@ class AppController {
     unawaited(hub.records.removePrefix('public:/rooms/'));
     await _restoreFromCache();
     await auth.restore();
+    _restored = true;
+    _onSession();
     if (session.value != null) {
       unawaited(auth.student.refresh());
-      unawaited(auth.feed.refresh());
+      unawaited(syncCabinet(force: true));
     }
     final featuresResource = hub.watch(featuresSpec());
     featuresResource.addListener(() {
@@ -204,6 +267,39 @@ class AppController {
     });
     bindPackage();
     unawaited(updates.check());
+    unawaited(syncFeed());
+  }
+
+  Future<bool> syncFeed() => _feeding ??= _syncFeed().whenComplete(() => _feeding = null);
+
+  Future<bool> _syncFeed() async {
+    final source = feed;
+    if (source == null) return false;
+    final result = await source.update(bytes);
+    if (result.bytes case final next?) await applyData(next);
+    return result.outcome != FeedOutcome.unreachable;
+  }
+
+  Future<void> applyData(SeedBytes next) async {
+    bytes = next;
+    book = next.sessionBook;
+    names.addAll((jsonDecode(utf8.decode(next.teachers)) as Map<String, dynamic>).cast<String, String>());
+    await hub.replaceSeed(SeedStore(next));
+    final code = store.selection.value.group;
+    final startup = await parseStartup(next, code);
+    if (startup.groups.isNotEmpty) groups.value = startup.groups;
+    if (startup.loaded != null && store.selection.value.group == code) {
+      _loaded = startup.loaded;
+      model.value = _makeModel();
+    }
+    _teacherSignature = 0;
+    _onTeacher();
+    dataVersion.value = next.version;
+  }
+
+  ({int version, String note})? get dataNote {
+    final note = bytes.notes[store.selection.value.group];
+    return note == null || note.note.isEmpty ? null : note;
   }
 
   void warmDirectories() {
@@ -289,10 +385,13 @@ class AppController {
     bindPackage();
   }
 
-  Future<bool> refreshAll() async {
+  Future<bool> refreshAll({bool force = true}) async {
     final group = store.selection.value.group;
     final groupList = hub.watch(groupsSpec(), refresh: false);
+    var fed = false;
     await Future.wait([
+      syncFeed().then((reached) => fed = reached),
+      syncCabinet(force: force),
       groupList.refresh(),
       hub.watch(featuresSpec(), refresh: false).refresh(),
       hub.watch(teacherNamesSpec(), refresh: false).refresh(),
@@ -301,10 +400,14 @@ class AppController {
       ?_teacherResource?.refresh(),
     ]);
     final main = _watched?.value ?? groupList.value;
-    return hub.api.enabled && main.error == null && !main.offline;
+    return fed || hub.api.enabled && main.error == null && !main.offline;
   }
 
   void dispose() {
+    auth.book.removeListener(_onBook);
+    model.removeListener(_onBook);
+    session.removeListener(_onSession);
+    store.prefs.removeListener(_onSession);
     store.own.removeListener(_onOwn);
     store.subjects.removeListener(_onSubjects);
     store.prefs.removeListener(_syncTeacher);

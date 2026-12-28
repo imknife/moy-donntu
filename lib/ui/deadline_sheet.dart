@@ -11,7 +11,8 @@ import 'derived.dart';
 import 'icons.dart';
 import 'lesson_picker.dart';
 import 'scope.dart';
-import 'session_page.dart' show CheckMark, SheetField;
+import 'motion.dart';
+import 'session_page.dart' show SheetField;
 import 'sheet.dart';
 import 'theme.dart';
 import 'type_settings.dart';
@@ -276,10 +277,13 @@ class _DeadlineSheetBodyState extends State<DeadlineSheetBody> {
                 Expanded(
                   child: Tap(
                     label: step.title,
-                    onTap: () => setState(() => _steps = [for (final (k, s) in _steps.indexed) k == i ? DeadlineStep(s.title, done: !s.done) : s]),
+                    onTap: () {
+                      step.done ? Motion.tick() : Motion.done();
+                      setState(() => _steps = [for (final (k, s) in _steps.indexed) k == i ? DeadlineStep(s.title, done: !s.done) : s]);
+                    },
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 13, 8, 13),
-                      child: Row(children: [CheckMark(done: step.done), const SizedBox(width: 12), Expanded(child: Text(step.title, style: T.body.copyWith(color: step.done ? c.muted : c.text)))]),
+                      child: Row(children: [CheckDraw(done: step.done, fill: c.link, ink: c.onLink, ring: c.axis), const SizedBox(width: 12), Expanded(child: Text(step.title, style: T.body.copyWith(color: step.done ? c.muted : c.text)))]),
                     ),
                   ),
                 ),

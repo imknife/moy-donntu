@@ -16,6 +16,7 @@ class ScheduleEnv {
     required this.openCancelled,
     required this.openDay,
     required this.motion,
+    this.dayTrack,
     this.hiddenKinds = const {},
     this.lessonMenu,
     this.marking = false,
@@ -30,6 +31,7 @@ class ScheduleEnv {
   final void Function(CancelledRow row) openCancelled;
   final void Function(DateTime day) openDay;
   final bool motion;
+  final ValueNotifier<double?>? dayTrack;
   final Set<String> hiddenKinds;
   final void Function(CardRow row)? lessonMenu;
   final bool marking;

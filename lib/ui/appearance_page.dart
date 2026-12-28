@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../data/store.dart';
 import '../domain/schedule.dart';
+import '../domain/season.dart';
 import 'appearance.dart';
 import 'common.dart';
 import 'derived.dart';
@@ -64,6 +65,10 @@ class AppearancePage extends StatelessWidget {
                     onTap: () => context.open('lesson-colors'),
                   ),
                 ]),
+                SettingsGroup(title: 'Сезон', top: 16, children: [
+                  SettingsToggle(title: 'Сезонное оформление', detail: seasonStatus(context.app.clock.value.today), value: prefs.seasonal, onChanged: (v) => set((p) => p.copyWith(seasonal: v))),
+                  if (prefs.seasonal) SettingsToggle(title: 'Питомец', value: prefs.pet, onChanged: (v) => set((p) => p.copyWith(pet: v))),
+                ]),
                 SettingsGroup(title: 'Текст', top: 16, children: [
                   Padding(padding: const EdgeInsets.all(8), child: SegmentedPill(options: const ['Обычный', 'Крупный'], value: prefs.largeText ? 1 : 0, onChanged: (i) => set((p) => p.copyWith(largeText: i == 1)), height: 36)),
                 ]),
@@ -76,7 +81,7 @@ class AppearancePage extends StatelessWidget {
                   ),
                 ]),
                 SettingsGroup(top: 16, children: [
-                  _ResetRow(onReset: () => set((p) => p.copyWith(accent: 0, accent2: 0, twoAccents: true, kindColors: const {}, iconTone: 'neutral', iconColor: 0, roundCorners: false, daySolid: false, glassMenu: true))),
+                  _ResetRow(onReset: () => set((p) => p.copyWith(accent: 0, accent2: 0, twoAccents: true, kindColors: const {}, iconTone: 'neutral', iconColor: 0, roundCorners: false, daySolid: false, glassMenu: true, seasonal: true, pet: true))),
                 ]),
               ]);
             },

@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -6,7 +5,6 @@ import 'package:flutter/services.dart';
 
 import '../data/app_controller.dart';
 import '../domain/exam_topics.dart';
-import '../domain/time_utils.dart';
 import 'common.dart';
 import 'derived.dart';
 import 'icons.dart';
@@ -15,8 +13,6 @@ import 'session_page.dart';
 import 'sheet.dart';
 import 'theme.dart';
 import 'type_settings.dart';
-
-const ticketTimers = [0, 10, 20, 30];
 
 void saveTopic(AppController app, ExamTopic topic) => app.store.setTopics([for (final t in app.store.topics.value) t.id == topic.id ? topic : t]);
 
@@ -102,8 +98,9 @@ class _TopicCard extends StatelessWidget {
 }
 
 class CardsPage extends StatefulWidget {
-  const CardsPage({super.key, required this.subject});
+  const CardsPage({super.key, required this.subject, this.hard = false});
   final String subject;
+  final bool hard;
 
   @override
   State<CardsPage> createState() => _CardsPageState();
@@ -124,7 +121,7 @@ class _CardsPageState extends State<CardsPage> {
   void _start({required bool all}) {
     final app = context.app;
     final topics = topicsOf(app.store.topics.value, widget.subject);
-    final waiting = reviewQueue(topics, app.clock.value.today);
+    final waiting = widget.hard ? [for (final t in topics) if (t.state == TicketState.hard) t] : reviewQueue(topics, app.clock.value.today);
     _queue = [for (final t in all ? topics : waiting) t.id];
     _known.clear();
     _total = _queue!.length;
@@ -175,11 +172,7 @@ class _CardsPageState extends State<CardsPage> {
             else ...[
               _TopicCard(key: ValueKey(topic.id), topic: topic, open: _open, onOpen: () => setState(() => _open = true)),
               const VGap(12),
-              Row(children: [
-                Expanded(child: _RateButton(label: 'Не знаю', color: c.surface, ink: c.text, onTap: () => _answer(topic, false))),
-                const SizedBox(width: 12),
-                Expanded(child: _RateButton(label: 'Знаю', color: c.segmentOn, ink: c.segmentOnText, onTap: () => _answer(topic, true))),
-              ]),
+              _RatePair(onRate: (knows) => _answer(topic, knows)),
             ],
           ],
         );
@@ -188,8 +181,8 @@ class _CardsPageState extends State<CardsPage> {
   }
 }
 
-class _RateButton extends StatelessWidget {
-  const _RateButton({required this.label, required this.color, required this.ink, required this.onTap});
+class RateButton extends StatelessWidget {
+  const RateButton({super.key, required this.label, required this.color, required this.ink, required this.onTap});
   final String label;
   final Color color;
   final Color ink;
@@ -209,8 +202,9 @@ class _RateButton extends StatelessWidget {
 }
 
 class TicketPage extends StatefulWidget {
-  const TicketPage({super.key, required this.subject, this.random});
+  const TicketPage({super.key, required this.subject, this.id, this.random});
   final String subject;
+  final String? id;
   final Random? random;
 
   @override
@@ -221,20 +215,16 @@ class _TicketPageState extends State<TicketPage> {
   late final Random _random = widget.random ?? Random();
   String? _id;
   bool _open = false;
-  int _minutes = 0;
-  DateTime? _end;
-  Timer? _timer;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_id == null) _draw();
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
+    if (_id != null) return;
+    if (context.app.store.topics.value.any((t) => t.id == widget.id)) {
+      _id = widget.id;
+    } else {
+      _draw();
+    }
   }
 
   void _draw() {
@@ -243,25 +233,13 @@ class _TicketPageState extends State<TicketPage> {
     if (pool.isEmpty) return;
     _id = pool[_random.nextInt(pool.length)].id;
     _open = false;
-    _arm();
   }
 
-  void _arm() {
-    _timer?.cancel();
-    _end = _minutes == 0 ? null : DateTime.now().add(Duration(minutes: _minutes));
-    if (_end == null) return;
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!DateTime.now().isBefore(_end!)) {
-        timer.cancel();
-        HapticFeedback.heavyImpact();
-      }
-      if (mounted) setState(() {});
-    });
-  }
-
-  String get _left {
-    final seconds = max(0, (_end!.difference(DateTime.now()).inMilliseconds / 1000).ceil());
-    return seconds == 0 ? 'Время вышло' : '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+  void _rate(ExamTopic topic, bool knows) {
+    final app = context.app;
+    HapticFeedback.selectionClick();
+    saveTopic(app, topic.rated(knows, app.clock.value.today));
+    setState(_draw);
   }
 
   @override
@@ -273,33 +251,17 @@ class _TicketPageState extends State<TicketPage> {
       builder: (context, all, _) {
         final topic = all.where((t) => t.id == _id).firstOrNull;
         return PageScaffold(
-          title: 'Вытянуть билет',
+          title: 'Билет',
           children: [
             if (topic == null)
               const EmptyBox(icon: 'ticket', title: 'Билетов пока нет')
             else ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-                child: Row(children: [
-                  Expanded(child: Text(widget.subject, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.caption.copyWith(color: c.muted))),
-                  if (_end != null) Text(_left, style: T.heading.copyWith(color: c.link)),
-                ]),
-              ),
+              Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text(topic.subject, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.caption.copyWith(color: c.muted))),
               _TopicCard(key: ValueKey(topic.id), topic: topic, open: _open, onOpen: () => setState(() => _open = true)),
               const VGap(12),
-              PrimaryButton(label: 'Другой билет', onTap: () => setState(_draw)),
-              const SheetLabel('Время на подготовку'),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final m in ticketTimers)
-                  SheetChip(
-                    label: m == 0 ? 'Без таймера' : formatDuration(m),
-                    selected: _minutes == m,
-                    onTap: () => setState(() {
-                      _minutes = m;
-                      _arm();
-                    }),
-                  ),
-              ]),
+              _RatePair(onRate: (knows) => _rate(topic, knows)),
+              const VGap(8),
+              PrimaryButton(label: 'Вся подготовка', secondary: true, onTap: () => context.open('exam', {'subject': topic.subject})),
             ],
           ],
         );
@@ -308,37 +270,84 @@ class _TicketPageState extends State<TicketPage> {
   }
 }
 
-class TopicRow extends StatelessWidget {
-  const TopicRow({super.key, required this.topic, required this.onTap});
-  final ExamTopic topic;
-  final VoidCallback onTap;
+class _RatePair extends StatelessWidget {
+  const _RatePair({required this.onRate});
+  final ValueChanged<bool> onRate;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
     return Row(children: [
-      Expanded(
-        child: Tap(
-          label: topic.title,
-          onTap: onTap,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
-              child: Row(children: [
-                CheckMark(done: topic.done),
-                const SizedBox(width: 12),
-                Expanded(child: Text(topic.title, style: T.body.copyWith(color: topic.done ? c.muted : c.text))),
-              ]),
+      Expanded(child: RateButton(label: 'Не знаю', color: c.surface, ink: c.text, onTap: () => onRate(false))),
+      const SizedBox(width: 12),
+      Expanded(child: RateButton(label: 'Знаю', color: c.segmentOn, ink: c.segmentOnText, onTap: () => onRate(true))),
+    ]);
+  }
+}
+
+class TopicRow extends StatefulWidget {
+  const TopicRow({super.key, required this.topic, required this.onCheck});
+  final ExamTopic topic;
+  final VoidCallback onCheck;
+
+  @override
+  State<TopicRow> createState() => _TopicRowState();
+}
+
+class _TopicRowState extends State<TopicRow> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    final topic = widget.topic;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Tap(
+          label: '${ticketStateLabel[topic.state]}: ${topic.title}',
+          onTap: widget.onCheck,
+          child: SizedBox(width: 54, height: 48, child: Center(child: topic.state == TicketState.hard ? const _HardMark() : CheckMark(done: topic.done))),
+        ),
+        Expanded(
+          child: Tap(
+            label: '${topic.title}, ${_open ? 'скрыть ответ' : 'показать ответ'}',
+            onTap: () => setState(() => _open = !_open),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(0, 14, 0, 12),
+                child: Text(topic.title, style: T.body.copyWith(color: topic.done ? c.muted : c.text)),
+              ),
             ),
           ),
         ),
-      ),
-      Tap(
-        label: 'Ответ на билет',
-        onTap: () => showTopicSheet(context, topic),
-        child: SizedBox(width: 48, height: 48, child: Center(child: AppIcon(topic.answer.isEmpty ? 'pencil' : 'note', size: 18, color: topic.answer.isEmpty ? c.muted : c.link))),
-      ),
+        Tap(
+          label: 'Изменить билет',
+          onTap: () => showTopicSheet(context, topic),
+          child: SizedBox(width: 48, height: 48, child: Center(child: AppIcon(topic.answer.isEmpty ? 'pencil' : 'note', size: 18, color: topic.answer.isEmpty ? c.muted : c.link))),
+        ),
+      ]),
+      if (_open)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(54, 0, 16, 14),
+          child: Text(topic.answer.isEmpty ? 'Ответ ещё не записан' : topic.answer, style: T.body.copyWith(color: topic.answer.isEmpty ? c.muted : c.text)),
+        ),
     ]);
+  }
+}
+
+class _HardMark extends StatelessWidget {
+  const _HardMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    return Container(
+      width: 22,
+      height: 22,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(7), border: Border.all(color: c.danger, width: 1.5)),
+      child: AppIcon('close', size: 13, color: c.danger),
+    );
   }
 }

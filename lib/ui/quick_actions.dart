@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../domain/brand.dart';
 import 'derived.dart';
-import 'icons.dart';
+import 'icon_pad.dart';
 import 'scope.dart';
 import 'services.dart';
 import 'sheet.dart';
@@ -72,13 +72,7 @@ class _Tile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
         child: Column(
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(color: c.background, borderRadius: rounded(14)),
-              alignment: Alignment.center,
-              child: AppIcon(service.icon, size: 22, color: c.text),
-            ),
+            IconPad(service.icon, size: 52, iconSize: 24, radius: 14),
             const SizedBox(height: 6),
             for (final word in service.name.split(' '))
               SizedBox(width: double.infinity, child: FittedBox(fit: BoxFit.scaleDown, child: Text(word, maxLines: 1, style: T.micro.copyWith(color: c.text, fontSize: 11, height: 14 / 11)))),

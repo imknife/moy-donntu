@@ -44,6 +44,9 @@ public final class ScheduleRuntime {
     private static final String STOPPED_DAY = "ds_progress_stopped_day";
     private static final String REMINDED = "ds_reminded";
     private static final String MANUAL_STORE = "ds_manual";
+    private static final String STUDY_CHANNEL = "study";
+    private static final int STUDY_FROM = 73000;
+    private static final int STUDY_TO = 75000;
 
     private ScheduleRuntime() { }
 
@@ -174,7 +177,7 @@ public final class ScheduleRuntime {
         PendingIntent alarm = PendingIntent.getBroadcast(context, ALARM, new Intent(context, ScheduleBoundaryReceiver.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         manager.cancel(alarm);
         long next = data.nextBoundary(now);
-        if (next <= now) next = now + FALLBACK;
+        next = next <= now ? now + FALLBACK : Math.min(next, now + FALLBACK);
         boolean exact = exactAlarms(context);
         if (next > now) {
             try {
@@ -191,24 +194,43 @@ public final class ScheduleRuntime {
         return exact;
     }
 
-    public static boolean scheduleManual(Context context, int id, long at, String title, String body) {
+    public static boolean scheduleManual(Context context, int id, long at, String title, String body, String page) {
         if (at <= System.currentTimeMillis()) {
             forgetManual(context, id);
             return false;
         }
-        armManual(context, id, at, title, body);
-        rememberManual(context, id, at, title, body);
+        armManual(context, id, at, title, body, page);
+        rememberManual(context, id, at, title, body, page);
         return true;
     }
 
     public static void cancelManual(Context context, int id) {
-        ((AlarmManager) context.getSystemService(Context.ALARM_SERVICE)).cancel(manualIntent(context, id, "", ""));
+        ((AlarmManager) context.getSystemService(Context.ALARM_SERVICE)).cancel(manualIntent(context, id, "", "", ""));
         forgetManual(context, id);
     }
 
-    private static void armManual(Context context, int id, long at, String title, String body) {
+    public static synchronized boolean replaceManual(Context context, JSONArray ids, JSONArray notes) throws Exception {
         AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        PendingIntent alarm = manualIntent(context, id, title, body);
+        JSONObject entries = manualEntries(context);
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < ids.length(); i++) {
+            int id = ids.getInt(i);
+            manager.cancel(manualIntent(context, id, "", "", ""));
+            entries.remove(String.valueOf(id));
+        }
+        for (int i = 0; i < notes.length(); i++) {
+            JSONObject note = notes.getJSONObject(i);
+            if (note.getLong("at") <= now) continue;
+            armManual(context, note.getInt("id"), note.getLong("at"), note.getString("title"), note.getString("body"), note.optString("page"));
+            entries.put(String.valueOf(note.getInt("id")), note);
+        }
+        prefs(context).edit().putString(MANUAL_STORE, entries.toString()).commit();
+        return true;
+    }
+
+    private static void armManual(Context context, int id, long at, String title, String body, String page) {
+        AlarmManager manager = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        PendingIntent alarm = manualIntent(context, id, title, body, page);
         try {
             if (exactAlarms(context)) manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm);
             else manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm);
@@ -225,10 +247,10 @@ public final class ScheduleRuntime {
         }
     }
 
-    private static synchronized void rememberManual(Context context, int id, long at, String title, String body) {
+    private static synchronized void rememberManual(Context context, int id, long at, String title, String body, String page) {
         try {
             JSONObject entries = manualEntries(context);
-            entries.put(String.valueOf(id), new JSONObject().put("at", at).put("title", title).put("body", body));
+            entries.put(String.valueOf(id), new JSONObject().put("at", at).put("title", title).put("body", body).put("page", page));
             prefs(context).edit().putString(MANUAL_STORE, entries.toString()).commit();
         } catch (Exception error) {
             Log.w(TAG, "Не удалось сохранить напоминание", error);
@@ -251,7 +273,7 @@ public final class ScheduleRuntime {
             try {
                 int id = Integer.parseInt(key);
                 if (entry == null || entry.optLong("at", 0) <= now) throw new IllegalStateException();
-                armManual(context, id, entry.getLong("at"), entry.optString("title"), entry.optString("body"));
+                armManual(context, id, entry.getLong("at"), entry.optString("title"), entry.optString("body"), entry.optString("page"));
             } catch (Exception stale) {
                 entries.remove(key);
                 changed = true;
@@ -260,26 +282,30 @@ public final class ScheduleRuntime {
         if (changed) prefs(context).edit().putString(MANUAL_STORE, entries.toString()).commit();
     }
 
-    private static PendingIntent manualIntent(Context context, int id, String title, String body) {
-        Intent intent = new Intent(context, ScheduleBoundaryReceiver.class).setAction(MANUAL).putExtra("id", id).putExtra("title", title).putExtra("body", body);
+    private static PendingIntent manualIntent(Context context, int id, String title, String body, String page) {
+        Intent intent = new Intent(context, ScheduleBoundaryReceiver.class).setAction(MANUAL).putExtra("id", id).putExtra("title", title).putExtra("body", body).putExtra("page", page);
         return PendingIntent.getBroadcast(context, 4000 + (id & 0xFFFF), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    public static void postManual(Context context, int id, String title, String body) {
+    public static void postManual(Context context, int id, String title, String body, String page) {
         forgetManual(context, id);
         if (!mayNotify(context)) return;
+        boolean study = id >= STUDY_FROM && id < STUDY_TO;
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-            manager.createNotificationChannel(new NotificationChannel(REMIND_CHANNEL, "Напоминание перед парой", NotificationManager.IMPORTANCE_HIGH));
+            manager.createNotificationChannel(study
+                ? new NotificationChannel(STUDY_CHANNEL, "Подготовка к экзаменам", NotificationManager.IMPORTANCE_DEFAULT)
+                : new NotificationChannel(REMIND_CHANNEL, "Напоминание перед парой", NotificationManager.IMPORTANCE_HIGH));
         }
-        Notification notice = new NotificationCompat.Builder(context, REMIND_CHANNEL)
+        Notification notice = new NotificationCompat.Builder(context, study ? STUDY_CHANNEL : REMIND_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_donntu)
             .setContentTitle(title)
             .setContentText(body)
-            .setContentIntent(openApp(context))
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(page == null || page.isEmpty() ? openApp(context) : StudyWidgets.open(context, 9000 + (id & 0xFFFF), page))
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(study ? NotificationCompat.PRIORITY_DEFAULT : NotificationCompat.PRIORITY_HIGH)
             .build();
         NotificationManagerCompat.from(context).notify(5000 + (id & 0xFFFF), notice);
     }

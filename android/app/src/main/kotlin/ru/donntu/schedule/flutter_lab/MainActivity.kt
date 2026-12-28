@@ -5,17 +5,25 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.AlarmClock
+import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.content.FileProvider
+import androidx.core.content.IntentCompat
 import androidx.core.content.pm.PackageInfoCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import ru.donntu.schedule.AceWatch
 import ru.donntu.schedule.ScheduleRuntime
 import ru.donntu.schedule.ScheduleWidgetProvider
 import ru.donntu.schedule.StudyWidgets
+import java.io.ByteArrayOutputStream
+
+private const val SHARED_LIMIT = 12 * 1024 * 1024
 
 class MainActivity : FlutterActivity() {
     override fun getInitialRoute(): String? = "/"
@@ -27,21 +35,75 @@ class MainActivity : FlutterActivity() {
 
     private fun takePage(): String {
         val current = intent ?: return ""
+        if (current.action == Intent.ACTION_SEND && current.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) return "import"
         if (current.action != StudyWidgets.ACTION || current.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return ""
         val page = current.getStringExtra(StudyWidgets.EXTRA) ?: ""
         current.removeExtra(StudyWidgets.EXTRA)
         return page
     }
 
+    private fun takeSharedIntent(): Intent? {
+        val current = intent ?: return null
+        if (current.action != Intent.ACTION_SEND) return null
+        setIntent(Intent(this, MainActivity::class.java))
+        return current
+    }
+
+    private fun readShared(current: Intent?): Map<String, Any?>? {
+        if (current == null) return null
+        val stream = IntentCompat.getParcelableExtra(current, Intent.EXTRA_STREAM, Uri::class.java)
+            ?: return current.getStringExtra(Intent.EXTRA_TEXT)?.let { mapOf("text" to it.take(SHARED_LIMIT)) }
+        if (stream.scheme != "content" || stream.authority.orEmpty().startsWith(packageName)) return null
+        val name = contentResolver.query(stream, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "file.txt"
+        val bytes = contentResolver.openInputStream(stream)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(65536)
+            while (out.size() <= SHARED_LIMIT) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                out.write(buffer, 0, read)
+            }
+            out.toByteArray()
+        } ?: return null
+        return mapOf("name" to name, "bytes" to bytes)
+    }
+
+    private fun setAlarm(minute: Int, title: String): Boolean = try {
+        startActivity(Intent(AlarmClock.ACTION_SET_ALARM).putExtra(AlarmClock.EXTRA_HOUR, minute / 60).putExtra(AlarmClock.EXTRA_MINUTES, minute % 60).putExtra(AlarmClock.EXTRA_MESSAGE, title).putExtra(AlarmClock.EXTRA_SKIP_UI, false))
+        true
+    } catch (_: Exception) {
+        false
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ru.donntu.schedule/native").setMethodCallHandler { call, result ->
-            try {
-                result.success(handle(call))
-            } catch (error: Exception) {
-                result.error("native", error.message, null)
+            when (call.method) {
+                "takeShared" -> {
+                    val shared = takeSharedIntent()
+                    inBackground(result) { readShared(shared) }
+                }
+                "replaceManual" -> inBackground(result) {
+                    val data = JSONObject(call.arguments as String)
+                    ScheduleRuntime.replaceManual(applicationContext, data.getJSONArray("cancel"), data.getJSONArray("notes"))
+                }
+                "watchAce" -> inBackground(result) { AceWatch.save(applicationContext, call.arguments as String) }
+                else -> try {
+                    result.success(handle(call))
+                } catch (error: Exception) {
+                    result.error("native", error.message, null)
+                }
             }
         }
+    }
+
+    private fun inBackground(result: MethodChannel.Result, work: () -> Any?) {
+        Thread {
+            val outcome = runCatching(work)
+            runOnUiThread {
+                outcome.fold({ result.success(it) }, { result.error("native", it.message, null) })
+            }
+        }.start()
     }
 
     private fun handle(call: MethodCall): Any? {
@@ -75,7 +137,7 @@ class MainActivity : FlutterActivity() {
             }
             "scheduleManual" -> {
                 val args = call.arguments as Map<*, *>
-                ScheduleRuntime.scheduleManual(context, (args["id"] as Number).toInt(), (args["at"] as Number).toLong(), args["title"] as String, args["body"] as String)
+                ScheduleRuntime.scheduleManual(context, (args["id"] as Number).toInt(), (args["at"] as Number).toLong(), args["title"] as String, args["body"] as String, args["page"] as? String ?: "")
             }
             "cancelManual" -> {
                 ScheduleRuntime.cancelManual(context, (call.arguments as Number).toInt())
@@ -83,6 +145,10 @@ class MainActivity : FlutterActivity() {
             }
             "openSettings" -> openSettings(context, call.arguments as String)
             "takePage" -> takePage()
+            "setAlarm" -> {
+                val args = call.arguments as Map<*, *>
+                setAlarm((args["minute"] as Number).toInt(), args["title"] as String)
+            }
             "buildNumber" -> PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(context.packageName, 0))
             "installUpdate" -> {
                 val args = call.arguments as Map<*, *>

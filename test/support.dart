@@ -12,6 +12,7 @@ import 'package:flutter_lab/data/records.dart';
 import 'package:flutter_lab/data/secret_store.dart';
 import 'package:flutter_lab/data/loader.dart';
 import 'package:flutter_lab/data/schedule_model.dart';
+import 'package:flutter_lab/data/share_files.dart';
 import 'package:flutter_lab/data/store.dart';
 import 'package:flutter_lab/domain/models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -59,6 +60,11 @@ class FakeFiles implements MaterialFiles {
   @override
   Future<({String name, String path, int? size})?> pick() async => next;
 
+  ({String name, Uint8List bytes})? content;
+
+  @override
+  Future<({String name, Uint8List bytes})?> read() async => content;
+
   @override
   Future<void> open(String path, String name) async => opened.add(name);
 
@@ -77,6 +83,7 @@ Future<AppController> makeController({
   MaterialFiles? files,
   AceClient? ace,
   NativeBridge? native,
+  Sharing sharing = const PlatformSharing(),
 }) async {
   SharedPreferences.setMockInitialValues({
     if (group != null) 'selection': jsonEncode({'group': group, 'subgroup': subgroup}),
@@ -99,6 +106,7 @@ Future<AppController> makeController({
     records: recordStore,
     files: files ?? FakeFiles(),
     native: native,
+    sharing: sharing,
     ace: ace ?? AceClient(baseUrl: 'http://127.0.0.1:1', secrets: secretStore, records: recordStore),
   );
 }

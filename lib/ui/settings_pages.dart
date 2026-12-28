@@ -143,7 +143,7 @@ class _DataPageState extends State<DataPage> {
           onTap: () async {
             setState(() => _status = 'Обновляем…');
             final updated = await app.refreshAll();
-            if (mounted) setState(() => _status = updated ? 'Данные обновлены' : 'Сервер не ответил, показано сохранённое расписание');
+            if (mounted) setState(() => _status = updated ? 'Данные обновлены' : 'Нет связи, показано сохранённое расписание');
           },
         ),
         SettingsGroup(title: 'Копия данных', top: 16, children: [
@@ -237,7 +237,7 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> wit
           valueListenable: app.store.prefs,
           builder: (context, prefs, _) {
             final problems = <Widget>[
-              if (prefs.lockscreen || prefs.persistent || prefs.reminders || prefs.changeAlerts || prefs.examAlerts || prefs.markAlerts || prefs.evening) ...[
+              if (prefs.lockscreen || prefs.persistent || prefs.reminders || prefs.changeAlerts || prefs.examAlerts || prefs.ticketAlerts || prefs.markAlerts || prefs.evening) ...[
                 if (!s.notifications) problem('Уведомления запрещены', 'Разрешить', 'notifications'),
               ],
               if (prefs.lockscreen || prefs.persistent || prefs.reminders) ...[
@@ -297,6 +297,23 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> wit
                     if (v) _permission();
                   },
                 ),
+                SettingsToggle(
+                  title: 'Билет дня в 9:00',
+                  value: prefs.ticketAlerts,
+                  onChanged: (v) {
+                    app.store.setPrefs((p) => p.copyWith(ticketAlerts: v));
+                    if (v) _permission();
+                  },
+                ),
+                if (app.session.value != null)
+                  SettingsToggle(
+                    title: 'Новые записи в зачётке',
+                    value: prefs.gradeAlerts,
+                    onChanged: (v) {
+                      app.store.setPrefs((p) => p.copyWith(gradeAlerts: v));
+                      if (v) _permission();
+                    },
+                  ),
                 SettingsToggle(
                   title: 'Отметить пары после занятий',
                   value: prefs.markAlerts,

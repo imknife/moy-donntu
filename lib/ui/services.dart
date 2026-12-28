@@ -4,6 +4,7 @@ import '../domain/brand.dart';
 import '../domain/time_utils.dart';
 import 'common.dart';
 import 'derived.dart';
+import 'icon_pad.dart';
 import 'icons.dart';
 import 'scope.dart';
 import 'settings_group.dart';
@@ -105,7 +106,7 @@ class _ServicesTabState extends State<ServicesTab> {
                     Tap(
                       onTap: () => setState(() => _editing = !_editing),
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 40),
+                        constraints: const BoxConstraints(minHeight: 44),
                         child: Padding(padding: const EdgeInsets.only(left: 16, right: 16), child: Align(alignment: Alignment.centerRight, widthFactor: 1, child: Text(TypeSettings.caps(_editing ? 'Готово' : 'Изменить'), style: T.sectionLabel.copyWith(color: c.link)))),
                       ),
                     ),
@@ -142,18 +143,12 @@ class _ServiceRow extends StatelessWidget {
       label: service.name,
       onTap: onTap,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 52),
+        constraints: const BoxConstraints(minHeight: 56),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: Row(
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
-                alignment: Alignment.center,
-                child: AppIcon(service.icon, size: 18, color: c.text),
-              ),
+              IconPad(service.icon, size: 36, iconSize: 20),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

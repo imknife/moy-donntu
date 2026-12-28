@@ -6,14 +6,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/attendance.dart';
 import '../domain/badges.dart';
 import '../domain/deadline.dart';
+import '../domain/exam_kit.dart';
 import '../domain/exam_topics.dart';
 import '../domain/notes.dart';
 import '../domain/planned.dart';
 import '../domain/reminder.dart';
 import '../domain/saved.dart';
+import '../domain/season.dart';
 import '../domain/session_result.dart';
+import '../domain/study_log.dart';
 import '../domain/subject_card.dart';
 import '../domain/time_utils.dart';
+import '../domain/year_recap.dart';
 import 'material_files.dart';
 
 enum ThemeChoice { system, light, dark }
@@ -65,6 +69,10 @@ class Prefs {
     this.markAlerts = false,
     this.markButtons = true,
     this.dayFeed = false,
+    this.ticketAlerts = false,
+    this.gradeAlerts = true,
+    this.seasonal = true,
+    this.pet = true,
   });
   final ThemeChoice theme;
   final int mode;
@@ -108,6 +116,10 @@ class Prefs {
   final bool markAlerts;
   final bool markButtons;
   final bool dayFeed;
+  final bool ticketAlerts;
+  final bool gradeAlerts;
+  final bool seasonal;
+  final bool pet;
 
   List<SavedRef> get saved => orderedSaved(groups: savedGroups, teachers: savedTeachers, rooms: savedRooms, order: savedOrder);
 
@@ -154,6 +166,10 @@ class Prefs {
     bool? markAlerts,
     bool? markButtons,
     bool? dayFeed,
+    bool? ticketAlerts,
+    bool? gradeAlerts,
+    bool? seasonal,
+    bool? pet,
   }) =>
       Prefs(
         daySolid: daySolid ?? this.daySolid,
@@ -167,6 +183,10 @@ class Prefs {
         markAlerts: markAlerts ?? this.markAlerts,
         markButtons: markButtons ?? this.markButtons,
         dayFeed: dayFeed ?? this.dayFeed,
+        ticketAlerts: ticketAlerts ?? this.ticketAlerts,
+        gradeAlerts: gradeAlerts ?? this.gradeAlerts,
+        seasonal: seasonal ?? this.seasonal,
+        pet: pet ?? this.pet,
         accent: accent ?? this.accent,
         accent2: accent2 ?? this.accent2,
         twoAccents: twoAccents ?? this.twoAccents,
@@ -242,6 +262,10 @@ class Prefs {
         'markAlerts': markAlerts,
         'markButtons': markButtons,
         'dayFeed': dayFeed,
+        'ticketAlerts': ticketAlerts,
+        'gradeAlerts': gradeAlerts,
+        'seasonal': seasonal,
+        'pet': pet,
       };
 
   factory Prefs.fromJson(Map<String, dynamic> j) => Prefs(
@@ -286,6 +310,10 @@ class Prefs {
         markAlerts: j['markAlerts'] as bool? ?? false,
         markButtons: j['markButtons'] as bool? ?? true,
         dayFeed: j['dayFeed'] as bool? ?? false,
+        ticketAlerts: j['ticketAlerts'] as bool? ?? false,
+        gradeAlerts: j['gradeAlerts'] as bool? ?? true,
+        seasonal: j['seasonal'] as bool? ?? true,
+        pet: j['pet'] as bool? ?? true,
       );
 
   @override
@@ -323,6 +351,12 @@ class AppStore {
         results = ValueNotifier(_list(_sp, 'exam-results', ExamResult.fromJson)),
         subjects = ValueNotifier(_cards(_sp)),
         reminders = ValueNotifier(_list(_sp, 'reminders', SetReminder.fromJson)),
+        study = ValueNotifier(_list(_sp, 'study-log', StudyEntry.fromJson)),
+        asked = ValueNotifier(_list(_sp, 'asked', AskedQuestion.fromJson)),
+        focus = ValueNotifier(FocusRun.parse(_read(_sp, 'focus'))),
+        kit = ValueNotifier(_kit(_sp)),
+        season = ValueNotifier(SeasonLog.fromJson(_read(_sp, 'season') ?? const {})),
+        years = ValueNotifier(YearBook.fromJson(_read(_sp, 'year-recap') ?? const {})),
         visits = ValueNotifier(Visits.fromJson(_read(_sp, 'visits') ?? const {}));
 
   final SharedPreferences _sp;
@@ -339,8 +373,14 @@ class AppStore {
   final ValueNotifier<SubjectCards> subjects;
   final ValueNotifier<List<SetReminder>> reminders;
   final ValueNotifier<Visits> visits;
+  final ValueNotifier<SeasonLog> season;
+  final ValueNotifier<YearBook> years;
+  final ValueNotifier<List<StudyEntry>> study;
+  final ValueNotifier<List<AskedQuestion>> asked;
+  final ValueNotifier<FocusRun?> focus;
+  final ValueNotifier<ExamKit> kit;
 
-  static const backupKeys = ['selection', 'preferences', 'name', 'notes', 'deadlines', 'recent-searches', 'own-lessons', 'exam-topics', 'absences', 'exam-results', 'subjects', 'visits'];
+  static const backupKeys = ['selection', 'preferences', 'name', 'notes', 'deadlines', 'recent-searches', 'own-lessons', 'exam-topics', 'absences', 'exam-results', 'subjects', 'visits', 'study-log', 'asked', 'exam-kit', 'season', 'year-recap'];
 
   static List<E> _list<E>(SharedPreferences sp, String key, E Function(Map<String, dynamic>) parse) {
     final raw = sp.getString(key);
@@ -349,6 +389,14 @@ class AppStore {
       return [for (final item in jsonDecode(raw) as List) parse(item as Map<String, dynamic>)];
     } catch (_) {
       return [];
+    }
+  }
+
+  static ExamKit _kit(SharedPreferences sp) {
+    try {
+      return ExamKit.fromJson(_read(sp, 'exam-kit') ?? const {});
+    } catch (_) {
+      return const ExamKit();
     }
   }
 
@@ -490,6 +538,14 @@ class AppStore {
     _sp.setString('exam-results', jsonEncode([for (final r in results.value) r.toJson()]));
   }
 
+  void setOfficial(List<ExamResult> next) {
+    final known = {for (final r in results.value) if (r.official) r.id: '${r.mark}|${r.date}'};
+    final fresh = {for (final r in next) r.id: '${r.mark}|${r.date}'};
+    if (mapEquals(known, fresh)) return;
+    results.value = [for (final r in results.value) if (!r.official && !fresh.containsKey(r.id)) r, ...next];
+    _sp.setString('exam-results', jsonEncode([for (final r in results.value) r.toJson()]));
+  }
+
   void setSubject(String subject, SubjectCard Function(SubjectCard card) change) {
     final next = change(cardOf(subjects.value, subject));
     subjects.value = {for (final e in subjects.value.entries) if (e.key != subject) e.key: e.value, if (!next.isEmpty) subject: next};
@@ -516,6 +572,50 @@ class AppStore {
     _sp.setString('visits', jsonEncode(next.toJson()));
   }
 
+  void setAsked(List<AskedQuestion> next) {
+    asked.value = next;
+    _sp.setString('asked', jsonEncode([for (final a in next) a.toJson()]));
+  }
+
+  void addAsked(String subject, String text, DateTime day) {
+    if (text.trim().isNotEmpty) setAsked([...asked.value, AskedQuestion(id: 'a${DateTime.now().microsecondsSinceEpoch}', subject: subject, date: ymd(day), text: text.trim())]);
+  }
+
+  void setKit(ExamKit next) {
+    kit.value = next;
+    _sp.setString('exam-kit', jsonEncode(next.toJson()));
+  }
+
+  void startFocus(FocusRun run) {
+    focus.value = run;
+    _sp.setString('focus', jsonEncode(run.toJson()));
+  }
+
+  int stopFocus(int nowMillis) {
+    final run = focus.value;
+    if (run == null) return 0;
+    focus.value = null;
+    _sp.remove('focus');
+    final minutes = run.minutesBy(nowMillis);
+    if (minutes > 0) {
+      study.value = logStudy(study.value, toMsk(DateTime.fromMillisecondsSinceEpoch(run.start, isUtc: true)), run.subject, minutes);
+      _sp.setString('study-log', jsonEncode([for (final e in study.value) e.toJson()]));
+    }
+    return minutes;
+  }
+
+  void setSeason(SeasonLog Function(SeasonLog log) change) {
+    final next = change(season.value);
+    if (identical(next, season.value)) return;
+    season.value = next;
+    _sp.setString('season', jsonEncode(next.toJson()));
+  }
+
+  void setYears(YearBook next) {
+    years.value = next;
+    _sp.setString('year-recap', jsonEncode(next.toJson()));
+  }
+
   Map<String, String> exportAll() => {for (final key in backupKeys) if (_sp.getString(key) != null) key: _sp.getString(key)!};
 
   Future<void> importAll(Map<String, String> data) async {
@@ -539,5 +639,10 @@ class AppStore {
     results.value = fresh.results.value;
     subjects.value = fresh.subjects.value;
     visits.value = fresh.visits.value;
+    study.value = fresh.study.value;
+    asked.value = fresh.asked.value;
+    kit.value = fresh.kit.value;
+    season.value = fresh.season.value;
+    years.value = fresh.years.value;
   }
 }

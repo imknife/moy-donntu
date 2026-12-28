@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../domain/ace.dart';
+import '../domain/official.dart';
 import 'ace_client.dart';
 import 'records.dart';
 import 'resources.dart';
@@ -78,6 +79,7 @@ class AuthService {
   late final AceResource<StudentCard> student = AceResource(this, ace.cachedStudent, ace.student);
   late final AceResource<ZachBook> book = AceResource(this, ace.cachedBook, ace.zachBook);
   late final AceResource<AceFeed> feed = AceResource(this, ace.cachedFeed, ace.feed);
+  late final AceResource<PassJournal> passes = AceResource(this, ace.cachedPasses, ace.passes);
 
   Future<void> restore() async {
     session.value = await secrets.read(_sessionKey);
@@ -112,6 +114,7 @@ class AuthService {
     student.reset();
     book.reset();
     feed.reset();
+    passes.reset();
   }
 
   String _randomId() {

@@ -7,9 +7,24 @@ import 'common.dart';
 import 'deadline_sheet.dart';
 import 'derived.dart';
 import 'icons.dart';
+import 'motion.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'type_settings.dart';
+
+class _Settling extends ChangeNotifier {
+  final Set<String> _ids = {};
+
+  bool contains(String id) => _ids.contains(id);
+
+  void hold(String id) => _ids.add(id);
+
+  void release(String id) {
+    if (_ids.remove(id)) notifyListeners();
+  }
+}
+
+final settlingDeadlines = _Settling();
 
 class DeadlinesPage extends StatefulWidget {
   const DeadlinesPage({super.key, this.create = false});
@@ -93,8 +108,8 @@ class _DeadlinesPageState extends State<DeadlinesPage> {
             ),
       children: [
         Derived<int>(
-          listenable: Listenable.merge([app.store.deadlines, app.clock]),
-          read: () => Object.hash(app.store.deadlines.value, app.clock.value),
+          listenable: Listenable.merge([app.store.deadlines, app.clock, settlingDeadlines]),
+          read: () => Object.hash(app.store.deadlines.value, app.clock.value, Object.hashAll([for (final d in app.store.deadlines.value) settlingDeadlines.contains(d.id)])),
           builder: (context, _) {
             final list = app.store.deadlines.value;
             if (list.isEmpty) {
@@ -102,7 +117,8 @@ class _DeadlinesPageState extends State<DeadlinesPage> {
             }
             final today = app.clock.value.today;
             final minute = app.clock.value.minute;
-            final groups = groupDeadlines(list, today, minute);
+            final actual = {for (final d in list) d.id: d};
+            final groups = groupDeadlines([for (final d in list) settlingDeadlines.contains(d.id) ? d.copyWith(done: !d.done) : d], today, minute);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -121,7 +137,8 @@ class _DeadlinesPageState extends State<DeadlinesPage> {
                           for (var i = 0; i < groups[bucket]!.length; i++) ...[
                             if (i > 0) Divider(height: 1, thickness: 1, indent: 56, color: c.hairline),
                             DeadlineRow(
-                              item: groups[bucket]![i],
+                              key: ValueKey(groups[bucket]![i].id),
+                              item: actual[groups[bucket]![i].id]!,
                               today: today,
                               minute: minute,
                               selecting: selecting,
@@ -142,7 +159,7 @@ class _DeadlinesPageState extends State<DeadlinesPage> {
   }
 }
 
-class DeadlineRow extends StatelessWidget {
+class DeadlineRow extends StatefulWidget {
   const DeadlineRow({super.key, required this.item, required this.today, required this.minute, this.selecting = false, this.selected = false, this.onPick});
   final Deadline item;
   final DateTime today;
@@ -151,15 +168,51 @@ class DeadlineRow extends StatelessWidget {
   final bool selected;
   final VoidCallback? onPick;
 
+  @override
+  State<DeadlineRow> createState() => _DeadlineRowState();
+}
+
+class _DeadlineRowState extends State<DeadlineRow> with SingleTickerProviderStateMixin {
+  late final AnimationController _leave = AnimationController(vsync: this, duration: Motion.move + Motion.move, reverseDuration: Motion.fade)
+    ..addStatusListener((status) {
+      if (status.isAnimating || !_holding) return;
+      _holding = false;
+      settlingDeadlines.release(widget.item.id);
+      if (mounted) _leave.value = 0;
+    });
+  late final Animation<double> _height = ReverseAnimation(CurvedAnimation(parent: _leave, curve: const Interval(0.5, 1, curve: Motion.enter)));
+  bool _holding = false;
+
+  @override
+  void dispose() {
+    if (_holding) {
+      final id = widget.item.id;
+      WidgetsBinding.instance.addPostFrameCallback((_) => settlingDeadlines.release(id));
+    }
+    _leave.dispose();
+    super.dispose();
+  }
+
   Future<void> _toggle(BuildContext context) async {
     final app = context.app;
-    final next = item.copyWith(done: !item.done);
+    final next = widget.item.copyWith(done: !widget.item.done);
+    next.done ? Motion.done() : Motion.tick();
+    if (_holding) {
+      _leave.reverse();
+    } else if (MotionPolicy.enabled) {
+      _holding = true;
+      settlingDeadlines.hold(next.id);
+      _leave.forward(from: 0);
+    }
     app.store.saveDeadline(next);
     await syncDeadlineReminder(app, next);
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SizeTransition(sizeFactor: _height, alignment: Alignment.topLeft, child: _row(context));
+
+  Widget _row(BuildContext context) {
+    final DeadlineRow(:item, :today, :minute, :selecting, :selected, :onPick) = widget;
     final c = context.pal;
     final bucket = deadlineBucket(item, today, minute);
     final overdue = bucket == DeadlineBucket.overdue;
@@ -186,17 +239,7 @@ class DeadlineRow extends StatelessWidget {
                       width: 48,
                       height: 48,
                       child: Center(
-                        child: Container(
-                          width: 22,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: filled ? c.link : Colors.transparent,
-                            border: Border.all(color: ring, width: 1.6),
-                          ),
-                          alignment: Alignment.center,
-                          child: filled ? AppIcon('check', size: 14, color: c.onLink) : null,
-                        ),
+                        child: CheckDraw(done: filled, radius: 11, stroke: 1.6, fill: c.link, ink: c.onLink, ring: ring),
                       ),
                     ),
                   ),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../domain/season.dart';
 import 'type_settings.dart';
 
 class Pal {
@@ -30,9 +31,13 @@ class Pal {
     this.corner = 1,
     this.daySolid = false,
     this.glass = false,
+    this.season = Season.none,
+    this.pet = false,
   });
   final Map<String, Color> kindColors;
   final bool glass;
+  final Season season;
+  final bool pet;
   final double corner;
   final Color? iconTone;
   final bool daySolid;
@@ -40,7 +45,7 @@ class Pal {
   Color get dayOn => daySolid ? link : tint;
   Color get dayOnText => daySolid ? onLink : link;
 
-  Pal copyWith({Color? link, Color? tint, Color? onLink, Color? segmentOn, Color? segmentOnText, Map<String, Color>? kindColors, Color? iconTone, double? corner, bool? daySolid, bool? glass}) => Pal(
+  Pal copyWith({Color? link, Color? tint, Color? onLink, Color? segmentOn, Color? segmentOnText, Map<String, Color>? kindColors, Color? iconTone, double? corner, bool? daySolid, bool? glass, Season? season, bool? pet}) => Pal(
         dark: dark,
         background: background,
         surface: surface,
@@ -67,6 +72,8 @@ class Pal {
         corner: corner ?? this.corner,
         daySolid: daySolid ?? this.daySolid,
         glass: glass ?? this.glass,
+        season: season ?? this.season,
+        pet: pet ?? this.pet,
       );
 
   @override
@@ -82,11 +89,13 @@ class Pal {
       other.corner == corner &&
       other.daySolid == daySolid &&
       other.glass == glass &&
+      other.season == season &&
+      other.pet == pet &&
       other.kindColors.length == kindColors.length &&
       kindColors.entries.every((e) => other.kindColors[e.key] == e.value);
 
   @override
-  int get hashCode => Object.hash(dark, link, tint, onLink, segmentOn, segmentOnText, iconTone, corner, daySolid, glass, Object.hashAll(kindColors.values));
+  int get hashCode => Object.hash(dark, link, tint, onLink, segmentOn, segmentOnText, iconTone, corner, daySolid, glass, season, pet, Object.hashAll(kindColors.values));
 
   static Pal lerp(Pal a, Pal b, double t) {
     Color mix(Color from, Color to) => Color.lerp(from, to, t)!;
@@ -117,6 +126,8 @@ class Pal {
       corner: b.corner,
       daySolid: b.daySolid,
       glass: b.glass,
+      season: b.season,
+      pet: b.pet,
     );
   }
   final bool dark;
@@ -149,7 +160,7 @@ class Pal {
     background: Color(0xFF1F2732),
     surface: Color(0xFF26313F),
     text: Color(0xFFFFFFFF),
-    muted: Color(0xFF8D97A1),
+    muted: Color(0xFF909AA4),
     link: Color(0xFF7EBBF9),
     tint: Color(0xFF1E3F6A),
     border: Color(0xFF1F2732),
@@ -166,7 +177,31 @@ class Pal {
     barIdle: Color(0xFF4D5764),
   );
 
+  Color get skyTop => switch (season) {
+        Season.newYear => dark ? const Color(0xFF27405C) : const Color(0xFFD3E5F4),
+        Season.winter => dark ? const Color(0xFF263C50) : const Color(0xFFDCE9F3),
+        Season.spring => dark ? const Color(0xFF3A3145) : const Color(0xFFFADFE9),
+        Season.none => background,
+      };
 
+  Color get flake => switch (season) {
+        Season.spring => dark ? const Color(0xFFD98CAB) : const Color(0xFFE88FB0),
+        _ => dark ? const Color(0xFFB9D3EA) : const Color(0xFF8FBBDD),
+      };
+
+  Color get snow => dark ? const Color(0xFFC5D8E8) : const Color(0xFFFFFFFF);
+  Color get snowShade => dark ? const Color(0xFF8FA9BF) : const Color(0xFFB4D0E5);
+
+  (Color, Color) hue(Hue hue) => switch (hue) {
+        Hue.blue => dark ? (const Color(0xFF7EBBF9), const Color(0xFF213F5F)) : (const Color(0xFF006DB0), const Color(0xFFE3EFF8)),
+        Hue.green => dark ? (const Color(0xFF5FCF9A), const Color(0xFF1C3F33)) : (const Color(0xFF137456), const Color(0xFFE1F3EA)),
+        Hue.amber => dark ? (const Color(0xFFF0B54A), const Color(0xFF433524)) : (const Color(0xFF8A5A00), const Color(0xFFFBEFD8)),
+        Hue.violet => dark ? (const Color(0xFFB9A5FF), const Color(0xFF353057)) : (const Color(0xFF5B3FC4), const Color(0xFFECE8FD)),
+        Hue.red => dark ? (const Color(0xFFFF9196), const Color(0xFF482834)) : (const Color(0xFFBC0031), const Color(0xFFFCE8EC)),
+        Hue.teal => dark ? (const Color(0xFF5CCAD3), const Color(0xFF18414A)) : (const Color(0xFF006B75), const Color(0xFFDDF1F3)),
+        Hue.pink => dark ? (const Color(0xFFF494C0), const Color(0xFF452C42)) : (const Color(0xFFAB2C6A), const Color(0xFFFBE6F0)),
+        Hue.indigo => dark ? (const Color(0xFFA6B4FF), const Color(0xFF2D3763)) : (const Color(0xFF3A4FB0), const Color(0xFFE6EAFA)),
+      };
 
   (Color, Color)? kindTone(String kind) {
     final custom = kindColors[kind];
@@ -186,6 +221,8 @@ class Pal {
     return null;
   }
 }
+
+enum Hue { blue, green, amber, violet, red, teal, pink, indigo }
 
 BoxDecoration surfaceDecoration(Pal c, double radius, [Color? color]) {
   return BoxDecoration(color: color ?? c.surface, borderRadius: BorderRadius.circular(cardRadius(c, radius)));

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../data/app_controller.dart';
+import '../domain/ace.dart';
 import '../domain/models.dart';
 import '../domain/notices.dart';
+import '../domain/official.dart';
 import '../domain/schedule.dart';
+import '../domain/time_utils.dart';
 import 'common.dart';
 import 'icons.dart';
 import 'scope.dart';
@@ -12,13 +15,20 @@ import 'theme.dart';
 import 'update_ui.dart';
 import 'derived.dart';
 
-Listenable noticeSources(AppController app) => Listenable.merge([app.model, app.store.deadlines, app.auth.feed, app.session, app.clock, app.store.prefs, app.updates]);
+Listenable noticeSources(AppController app) => Listenable.merge([app.model, app.store.deadlines, app.auth.feed, app.session, app.clock, app.store.prefs, app.updates, app.dataVersion]);
 
 List<Notice> noticesOf(AppController app) {
   final model = app.store.prefs.value.activeTeacher.isEmpty ? app.model.value : null;
   final changes = model == null ? const <LessonChange>[] : visibleChanges(model.pkg, app.clock.now(), model.subgroup);
   final feed = app.session.value == null ? null : app.auth.feed.value.data;
+  final since = addDays(app.clock.value.today, -30);
+  final grades = [
+    for (final item in feed?.items ?? const <AceFeedItem>[])
+      if (item.isNew)
+        if (gradeNews(item) case final g? when !(parseYmd(g.date)?.isBefore(since) ?? true)) (id: item.id, subject: g.subject, word: g.word, date: g.date),
+  ];
   final update = app.updates.value;
+  final data = app.store.prefs.value.activeTeacher.isEmpty ? app.dataNote : null;
   final pending = update.pending ? update.info : null;
   return buildNotices(
     changes: changes,
@@ -26,9 +36,12 @@ List<Notice> noticesOf(AppController app) {
     today: app.clock.value.today,
     minute: app.clock.value.minute,
     feedAbsences: feed?.absences ?? 0,
-    feedUnread: feed?.unread ?? 0,
+    feedUnread: (feed?.unread ?? 0) - grades.length,
+    grades: grades,
     updateBuild: pending?.build ?? 0,
     updateText: pending == null ? '' : updateLabel(pending),
+    dataVersion: data?.version ?? 0,
+    dataText: data?.note ?? '',
   );
 }
 
@@ -58,7 +71,7 @@ class NoticeBell extends StatelessWidget {
           onTap: () => context.open('notifications'),
           child: SizedBox(
             width: 44,
-            height: 40,
+            height: 44,
             child: Stack(
               alignment: Alignment.center,
               children: [
@@ -114,6 +127,8 @@ class NotificationsPage extends StatelessWidget {
                       markNoticesRead(app, [n.id]);
                       if (n.route == 'update') {
                         showUpdateSheet(context);
+                      } else if (n.route == 'schedule') {
+                        context.openTab(1);
                       } else {
                         context.open(n.route);
                       }

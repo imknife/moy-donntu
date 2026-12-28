@@ -5,8 +5,12 @@ import '../domain/models.dart';
 import '../domain/planned.dart';
 import '../domain/schedule.dart';
 import '../domain/time_utils.dart';
+import 'day_chips.dart' show DayDots;
+import 'day_pager.dart' show EmptyDay;
 import 'derived.dart';
+import 'motion.dart';
 import 'schedule_env.dart';
+import 'week_slide.dart' show weekAnchor;
 import 'widgets.dart';
 import 'theme.dart';
 import 'type_settings.dart';
@@ -15,9 +19,101 @@ const _kindShort = {'lecture': 'ЛЕК', 'practice': 'ПРАК', 'lab': 'ЛАБ'
 
 const _dayColumn = 44.0;
 
-class WeekView extends StatelessWidget {
-  const WeekView({super.key, required this.env});
+const int _weekCount = 52 * 16;
+const int _monthCount = 12 * 16;
+
+class PeriodPager extends StatefulWidget {
+  const PeriodPager({super.key, required this.env, required this.month});
   final ScheduleEnv env;
+  final bool month;
+
+  @override
+  State<PeriodPager> createState() => _PeriodPagerState();
+}
+
+class _PeriodPagerState extends State<PeriodPager> {
+  late final PageController _controller = PageController(initialPage: _pageOf(widget.env.selected.value));
+  int _token = 0;
+  bool _busy = false;
+
+  int _pageOf(DateTime day) => widget.month ? (day.year - 2020) * 12 + day.month - 1 : daysBetween(weekAnchor, startOfIsoWeek(day)) ~/ 7;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.env.selected.addListener(_onSelected);
+  }
+
+  @override
+  void dispose() {
+    widget.env.selected.removeListener(_onSelected);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onSelected() async {
+    if (!_controller.hasClients) return;
+    final target = _pageOf(widget.env.selected.value);
+    final current = _controller.page!.round();
+    if (target == current) return;
+    if (!widget.env.motion) {
+      _controller.jumpToPage(target);
+      return;
+    }
+    final token = ++_token;
+    _busy = true;
+    final gap = target - current;
+    if (gap.abs() > 1) _controller.jumpToPage(target - gap.sign);
+    await _controller.animateToPage(target, duration: Motion.page, curve: Motion.enter);
+    if (token == _token) _busy = false;
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth == 0 && n is ScrollStartNotification && n.dragDetails != null) {
+      _busy = false;
+      _token++;
+    }
+    return false;
+  }
+
+  void _onPage(int page) {
+    final day = widget.env.selected.value;
+    final step = page - _pageOf(day);
+    if (_busy || step == 0) return;
+    if (!widget.month) {
+      widget.env.selected.value = addDays(day, 7 * step);
+      return;
+    }
+    final last = DateTime.utc(day.year, day.month + step + 1, 0).day;
+    widget.env.selected.value = DateTime.utc(day.year, day.month + step, day.day < last ? day.day : last);
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
+        onNotification: _onScroll,
+        child: PageView.builder(
+          controller: _controller,
+          itemCount: widget.month ? _monthCount : _weekCount,
+          onPageChanged: _onPage,
+          itemBuilder: (context, i) => widget.month ? MonthView(env: widget.env, first: DateTime.utc(2020, i + 1, 1)) : WeekView(env: widget.env, monday: addDays(weekAnchor, 7 * i)),
+        ),
+      );
+}
+
+String? _weekOff(GroupPackage pkg, List<DateTime> days) {
+  final counts = <String, int>{};
+  for (final d in days) {
+    final reason = dayOff(pkg, d);
+    if (reason == null) return null;
+    counts[reason] = (counts[reason] ?? 0) + 1;
+  }
+  return counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+}
+
+class WeekView extends StatelessWidget {
+  const WeekView({super.key, required this.env, required this.monday});
+  final ScheduleEnv env;
+  final DateTime monday;
   ScheduleModel get model => env.model;
   ValueNotifier<DateTime> get selected => env.selected;
   MskClock get clock => env.clock;
@@ -25,10 +121,10 @@ class WeekView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Derived<DateTime>(
+    return Derived<DateTime?>(
       listenable: selected,
-      read: () => startOfIsoWeek(selected.value),
-      builder: (context, monday) {
+      read: () => sameDay(startOfIsoWeek(selected.value), monday) ? selected.value : null,
+      builder: (context, _) {
         final c = context.pal;
         final days = [for (var i = 0; i < 7; i++) addDays(monday, i)];
         final perDay = [for (final d in days) env.shown(d)];
@@ -38,7 +134,7 @@ class WeekView extends StatelessWidget {
         }
         final nums = starts.keys.toList()..sort((a, b) => starts[a]!.startMinutes - starts[b]!.startMinutes);
         if (nums.isEmpty) {
-          return Padding(padding: const EdgeInsets.all(16), child: Text(dayOff(model.pkg, monday) ?? 'На этой неделе пар нет'.cased, style: T.caption.copyWith(color: c.muted)));
+          return _Scroll(env: env, bare: true, children: [EmptyDay(title: _weekOff(model.pkg, days) ?? 'На этой неделе пар нет')]);
         }
         return _Scroll(env: env, children: [
             Row(
@@ -133,7 +229,7 @@ class _Cell extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             FittedBox(fit: BoxFit.scaleDown, child: Text(_kindShort[it.lesson.kind] ?? (kindLabel[it.lesson.kind] ?? ''), maxLines: 1, softWrap: false, style: T.microSemi.copyWith(fontSize: 10, color: fg, letterSpacing: 0.3, fontWeight: FontWeight.w700))),
-            Text(roomShort, maxLines: 1, overflow: TextOverflow.clip, style: T.microSemi.copyWith(color: fg)),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(roomShort, maxLines: 1, softWrap: false, style: T.microSemi.copyWith(color: fg))),
             if (items.length > 1) Text('+${items.length - 1}', style: T.micro.copyWith(fontSize: 9, color: fg)),
           ],
         ),
@@ -143,8 +239,9 @@ class _Cell extends StatelessWidget {
 }
 
 class MonthView extends StatelessWidget {
-  const MonthView({super.key, required this.env});
+  const MonthView({super.key, required this.env, required this.first});
   final ScheduleEnv env;
+  final DateTime first;
   ScheduleModel get model => env.model;
   ValueNotifier<DateTime> get selected => env.selected;
   MskClock get clock => env.clock;
@@ -152,14 +249,13 @@ class MonthView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Derived<(int, int)>(
+    return Derived<int?>(
       listenable: selected,
-      read: () => (selected.value.year, selected.value.month),
-      builder: (context, ym) {
+      read: () => selected.value.year == first.year && selected.value.month == first.month ? selected.value.day : null,
+      builder: (context, _) {
         final c = context.pal;
-        final first = DateTime.utc(ym.$1, ym.$2, 1);
         final offset = isoDay(first) - 1;
-        final count = DateTime.utc(ym.$1, ym.$2 + 1, 0).day;
+        final count = DateTime.utc(first.year, first.month + 1, 0).day;
         final cells = offset + count;
         final rows = (cells / 7).ceil();
         return _Scroll(env: env, children: [
@@ -177,7 +273,7 @@ class MonthView extends StatelessWidget {
                       child: () {
                         final n = r * 7 + col - offset + 1;
                         if (n < 1 || n > count) return SizedBox(height: scaled(context, 52));
-                        final d = DateTime.utc(ym.$1, ym.$2, n);
+                        final d = DateTime.utc(first.year, first.month, n);
                         return _MonthCell(day: d, kinds: env.kinds(d), selected: selected, clock: clock, onDay: onDay);
                       }(),
                     ),
@@ -220,19 +316,7 @@ class _MonthCell extends StatelessWidget {
           children: [
             Text('${day.day}', style: (sel ? T.dayNumSel : T.dayNum).copyWith(color: sel ? c.dayOnText : (accent ? c.link : c.text))),
             const SizedBox(height: 3),
-            SizedBox(
-              height: 4,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var n = 0; n < kinds.length; n++)
-                    Padding(
-                      padding: EdgeInsets.only(left: n == 0 ? 0 : 3),
-                      child: Container(width: 4, height: 4, decoration: BoxDecoration(shape: BoxShape.circle, color: sel && c.daySolid ? null : (c.kindTone(kinds[n])?.$1 ?? c.axis), border: sel && c.daySolid ? Border.all(color: c.dayOnText, width: 1) : null)),
-                    ),
-                ],
-              ),
-            ),
+            DayDots(kinds: kinds, solid: sel && c.daySolid),
           ],
         ),
       ),
@@ -241,7 +325,8 @@ class _MonthCell extends StatelessWidget {
 }
 
 class _Scroll extends StatelessWidget {
-  const _Scroll({required this.env, required this.children});
+  const _Scroll({required this.env, required this.children, this.bare = false});
+  final bool bare;
   final ScheduleEnv env;
   final List<Widget> children;
 
@@ -252,9 +337,9 @@ class _Scroll extends StatelessWidget {
       child: ValueListenableBuilder<double>(
         valueListenable: env.headerHeight,
         builder: (context, h, _) => ListView(
-          padding: EdgeInsets.fromLTRB(16, h, 16, 16 + MediaQuery.paddingOf(context).bottom),
+          padding: EdgeInsets.fromLTRB(bare ? 8 : 16, h, bare ? 8 : 16, 16 + MediaQuery.paddingOf(context).bottom),
           children: [
-            Container(
+            if (bare) ...children else Container(
               padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
               decoration: surfaceDecoration(context.pal, 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),

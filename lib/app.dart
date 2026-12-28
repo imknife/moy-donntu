@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'data/app_controller.dart';
 import 'data/store.dart';
 import 'data/widget_sync.dart';
+import 'domain/season.dart';
 import 'ui/appearance.dart';
+import 'ui/derived.dart';
 import 'ui/motion.dart';
 import 'ui/first_run.dart';
 import 'ui/routes.dart';
@@ -45,13 +47,15 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   Future<void> _openPage() async {
     final page = await _c.native.takePage();
     final navigator = _navigator.currentState;
-    if (!launchPages.contains(page) || navigator == null || !_c.store.prefs.value.onboarded) return;
+    if (!canLaunch(page) || navigator == null || !_c.store.prefs.value.onboarded) return;
     navigator.popUntil((route) => route.isFirst);
     unawaited(navigator.pushNamed('/$page'));
   }
 
   void _markVisit() {
     _c.store.visit(_c.clock.value.today);
+    final now = _c.clock.now().millisecondsSinceEpoch;
+    if (_c.store.focus.value?.over(now) ?? false) _c.store.stopFocus(now);
     _c.store.dropPastReminders(_c.clock.now().millisecondsSinceEpoch);
   }
 
@@ -69,22 +73,24 @@ class _AppState extends State<App> with WidgetsBindingObserver {
       _c.clock.tick();
       _markVisit();
       unawaited(_openPage());
-      if (_c.store.prefs.value.autoSync) unawaited(_c.refreshAll());
+      if (_c.store.prefs.value.autoSync) unawaited(_c.refreshAll(force: false));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<Prefs>(
-      valueListenable: _c.store.prefs,
-      builder: (context, prefs, _) {
+    return Derived<(Prefs, Season)>(
+      listenable: Listenable.merge([_c.store.prefs, _c.clock]),
+      read: () => (_c.store.prefs.value, seasonOn(_c.clock.value.today)),
+      builder: (context, state) {
+        final (prefs, season) = state;
         final platformDark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
         final dark = switch (prefs.theme) {
           ThemeChoice.dark => true,
           ThemeChoice.light => false,
           ThemeChoice.system => platformDark,
         };
-        final pal = resolvePal(dark ? Pal.darkPal : Pal.light, prefs);
+        final pal = resolvePal(dark ? Pal.darkPal : Pal.light, prefs, season: season);
         final motion = !MediaQuery.disableAnimationsOf(context);
         MotionPolicy.enabled = motion;
         Corners.scale = pal.corner;

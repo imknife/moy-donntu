@@ -9,8 +9,11 @@ import '../domain/time_utils.dart';
 import 'common.dart';
 import 'derived.dart';
 import 'icons.dart';
+import 'motion.dart';
 import 'lesson_card.dart';
+import 'own_lessons_page.dart';
 import 'scope.dart';
+import 'session_page.dart' show SheetField;
 import 'settings_group.dart';
 import 'share_image.dart';
 import 'sheet.dart';
@@ -56,11 +59,70 @@ Future<void> askMark(BuildContext context, {required String title, required Stri
       ]),
     );
 
-Future<void> askResult(BuildContext context, {required String subject, required String kind}) {
-  final store = context.app.store;
-  final id = '$kind|$subject';
-  final mark = store.results.value.where((r) => r.id == id).firstOrNull?.mark;
-  return askMark(context, title: subject, kind: kind, mark: mark, onPick: (m) => store.setResult(ExamResult(subject: subject, kind: kind, mark: m ?? 0), clear: m == null));
+Future<void> askResult(BuildContext context, {required String subject, required String kind}) async {
+  final app = context.app;
+  var asked = '';
+  var retake = false;
+  await showAppSheet<void>(
+    context,
+    title: subject,
+    builder: (sheet) => _ResultBody(subject: subject, kind: kind, onAsked: (text) => asked = text, onRetake: () {
+      retake = true;
+      Navigator.of(sheet).pop();
+    }),
+  );
+  app.store.addAsked(subject, asked, app.clock.value.today);
+  if (retake && context.mounted) await showOwnLessonSheet(context, kind: kind, subject: subject);
+}
+
+class _ResultBody extends StatefulWidget {
+  const _ResultBody({required this.subject, required this.kind, required this.onAsked, required this.onRetake});
+  final String subject;
+  final String kind;
+  final ValueChanged<String> onAsked;
+  final VoidCallback onRetake;
+
+  @override
+  State<_ResultBody> createState() => _ResultBodyState();
+}
+
+class _ResultBodyState extends State<_ResultBody> {
+  late final TextEditingController _asked = TextEditingController()..addListener(() => widget.onAsked(_asked.text));
+
+  @override
+  void dispose() {
+    _asked.dispose();
+    super.dispose();
+  }
+
+  void _pick(int mark, bool clear) {
+    final app = context.app;
+    app.store.setResult(ExamResult(subject: widget.subject, kind: widget.kind, mark: mark, date: ymd(app.clock.value.today)), clear: clear);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.app.store;
+    return ValueListenableBuilder(
+      valueListenable: store.results,
+      builder: (context, results, _) {
+        final result = results.where((r) => r.id == '${widget.kind}|${widget.subject}').firstOrNull;
+        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (result != null && result.official)
+            Text(['${markLabel(widget.kind, result.mark)} в зачётке', if (parseYmd(result.date) case final day?) formatDayDate(day)].join(' · '), style: T.subject.copyWith(color: context.pal.text))
+          else
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final m in widget.kind == 'credit' ? creditMarks : examMarks) SheetChip(label: markLabel(widget.kind, m), selected: result?.mark == m, onTap: () => _pick(m, result?.mark == m)),
+            ]),
+          if (result?.failed ?? false) SheetRow(title: 'Дата пересдачи', onTap: widget.onRetake),
+          const SheetLabel('Что спросили'),
+          SheetField(controller: _asked, hint: 'Вопросы с экзамена', lines: 5),
+          const SizedBox(height: 16),
+          SheetButton(label: 'Готово', onTap: () => Navigator.of(context).pop()),
+        ]);
+      },
+    );
+  }
 }
 
 class ResultsPage extends StatefulWidget {
@@ -124,8 +186,8 @@ class _ResultsPageState extends State<ResultsPage> {
               SurfaceCard(
                 padding: const EdgeInsets.all(20),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _Figure(label: 'Средний балл', value: totals.actual == null ? '–' : averageLabel(totals.actual!)),
-                  if (totals.guessing) _Figure(label: 'Если так и сдам', value: averageLabel(totals.forecast!), color: c.link),
+                  _Figure(label: 'Средний балл', number: totals.actual, value: '–'),
+                  if (totals.guessing) _Figure(label: 'Если так и сдам', number: totals.forecast, value: '–', color: c.link),
                   if (totals.credits > 0 && !totals.guessing) _Figure(label: 'Зачёты', value: '${totals.creditsPassed} из ${totals.credits}'),
                 ]),
               ),
@@ -146,7 +208,8 @@ class _ResultsPageState extends State<ResultsPage> {
 }
 
 class _Figure extends StatelessWidget {
-  const _Figure({required this.label, required this.value, this.color});
+  const _Figure({required this.label, required this.value, this.number, this.color});
+  final double? number;
   final String label;
   final String value;
   final Color? color;
@@ -157,7 +220,7 @@ class _Figure extends StatelessWidget {
     return Expanded(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(label, style: T.captionSemi.copyWith(color: c.muted)),
-        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(value, style: T.display.copyWith(color: color ?? c.text))),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: number == null ? Text(value, style: T.display.copyWith(color: color ?? c.text)) : LiveNumber(value: number!, format: averageLabel, style: T.display.copyWith(color: color ?? c.text))),
       ]),
     );
   }

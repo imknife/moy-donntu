@@ -21,7 +21,7 @@ class _CancelRecorder extends NoNativeBridge {
   Future<void> cancelManual(int id) async => cancelled.add(id);
 
   @override
-  Future<bool> scheduleManual(int id, int at, String title, String body) async {
+  Future<bool> scheduleManual(int id, int at, String title, String body, {String page = ''}) async {
     scheduled.add(id);
     return true;
   }

@@ -3,12 +3,15 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import '../data/app_controller.dart';
+import '../domain/season.dart';
 import 'derived.dart';
 import 'icons.dart';
 import 'motion.dart';
 import 'overview.dart';
+import 'pet.dart';
 import 'profile.dart';
 import 'schedule_screen.dart';
+import 'season_sky.dart';
 import 'services.dart';
 import 'theme.dart';
 
@@ -28,28 +31,52 @@ int tabForStart(String start) => switch (start) {
       _ => 1,
     };
 
-class Shell extends StatelessWidget {
+class Shell extends StatefulWidget {
   const Shell({super.key, required this.controller});
   final AppController controller;
 
   @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  final GlobalKey _pages = GlobalKey();
+  final ValueNotifier<bool> _moving = ValueNotifier(false);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.tab.addListener(_rest);
+  }
+
+  @override
+  void dispose() {
+    widget.controller.tab.removeListener(_rest);
+    _moving.dispose();
+    super.dispose();
+  }
+
+  void _rest() => _moving.value = false;
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification is ScrollStartNotification) _moving.value = true;
+    if (notification is ScrollEndNotification) _moving.value = false;
+    return false;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final c = context.pal;
-    final pages = Derived<int>(
-      listenable: controller.tab,
-      read: () => controller.tab.value,
-      builder: (context, tab) => IndexedStack(
-        index: tab,
-        children: [
-          const OverviewTab(),
-          ScheduleScreen(controller: controller),
-          const ServicesTab(),
-          const ProfileTab(),
-        ],
-      ),
-    );
+    final pages = _TabStack(tab: controller.tab, children: [
+      const OverviewTab(),
+      ScheduleScreen(controller: controller),
+      const ServicesTab(),
+      const ProfileTab(),
+    ]);
     final mq = MediaQuery.of(context);
-    final reserve = _barHeight(context) + _barGap * 2;
+    final bar = _barHeight(context);
+    final reserve = bar + _barGap * 2 + (c.pet ? petRoom : 0);
     return Scaffold(
       backgroundColor: c.background,
       body: Stack(
@@ -57,33 +84,42 @@ class Shell extends StatelessWidget {
           Positioned.fill(
             child: MediaQuery(
               data: mq.copyWith(padding: mq.padding.copyWith(bottom: mq.padding.bottom + reserve)),
-              child: _TabTransition(tab: controller.tab, child: pages),
+              child: NotificationListener<ScrollNotification>(
+                onNotification: _onScroll,
+                child: KeyedSubtree(key: _pages, child: pages),
+              ),
             ),
           ),
+          if (c.pet) Positioned(left: 16, right: 16, height: SeasonPet.height(bar), bottom: _barGap + mq.padding.bottom, child: SeasonPet(app: controller, pages: _pages, moving: _moving)),
           Positioned(left: 16, right: 16, bottom: _barGap + mq.padding.bottom, child: AppBottomBar(tab: controller.tab)),
+          if (c.season != Season.none) Positioned(left: 16, right: 16, height: bar, bottom: _barGap + mq.padding.bottom, child: const BarEdge(radius: _barRadius)),
         ],
       ),
     );
   }
 }
 
-class _TabTransition extends StatefulWidget {
-  const _TabTransition({required this.tab, required this.child});
+class _TabStack extends StatefulWidget {
+  const _TabStack({required this.tab, required this.children});
   final ValueNotifier<int> tab;
-  final Widget child;
+  final List<Widget> children;
 
   @override
-  State<_TabTransition> createState() => _TabTransitionState();
+  State<_TabStack> createState() => _TabStackState();
 }
 
-class _TabTransitionState extends State<_TabTransition> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 200), value: 1);
-  int _last = 0;
+class _TabStackState extends State<_TabStack> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(vsync: this, duration: Motion.fade, value: 1)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.completed && _from != _to) setState(() => _from = _to);
+    });
+  late final Animation<double> _leaving = ReverseAnimation(_controller);
+  late int _to = widget.tab.value;
+  late int _from = _to;
 
   @override
   void initState() {
     super.initState();
-    _last = widget.tab.value;
     widget.tab.addListener(_changed);
   }
 
@@ -96,20 +132,40 @@ class _TabTransitionState extends State<_TabTransition> with SingleTickerProvide
 
   void _changed() {
     final next = widget.tab.value;
-    if (next == _last) return;
-    _last = next;
-    if (context.motionEnabled) _controller.forward(from: 0);
+    if (next == _to) return;
+    setState(() {
+      _from = MotionPolicy.enabled ? _to : next;
+      _to = next;
+    });
+    if (MotionPolicy.enabled) _controller.forward(from: 0);
+  }
+
+  Animation<double> _opacity(int i) {
+    if (_from == _to || i != (_from > _to ? _from : _to)) return kAlwaysCompleteAnimation;
+    return i == _to ? _controller : _leaving;
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _controller,
-      child: widget.child,
-      builder: (context, child) {
-        final t = const Interval(0.15, 1, curve: Curves.easeOut).transform(_controller.value);
-        return Opacity(opacity: 0.35 + 0.65 * t, child: child);
-      },
+    final background = context.pal.background;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final (i, child) in widget.children.indexed)
+          Offstage(
+            offstage: i != _to && i != _from,
+            child: TickerMode(
+              enabled: i == _to,
+              child: IgnorePointer(
+                ignoring: i != _to,
+                child: ExcludeSemantics(
+                  excluding: i != _to,
+                  child: FadeTransition(opacity: _opacity(i), child: RepaintBoundary(child: ColoredBox(color: background, child: child))),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -118,29 +174,41 @@ class AppBottomBar extends StatelessWidget {
   const AppBottomBar({super.key, required this.tab});
   final ValueNotifier<int> tab;
 
+  double _labelScale(BuildContext context, double room) {
+    final wanted = MediaQuery.textScalerOf(context).scale(T.dayName.fontSize!) / T.dayName.fontSize!;
+    final style = DefaultTextStyle.of(context).style.merge(T.dayName.copyWith(fontWeight: FontWeight.w600));
+    var widest = 0.0;
+    for (final label in _tabLabels) {
+      final painter = TextPainter(text: TextSpan(text: label, style: style), textDirection: TextDirection.ltr, maxLines: 1)..layout();
+      if (painter.width > widest) widest = painter.width;
+      painter.dispose();
+    }
+    return wanted * widest > room ? room / widest : wanted;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    final duration = context.motionEnabled ? const Duration(milliseconds: 220) : Duration.zero;
-    final slide = Curves.easeOutCubic;
-    final plate = c.glass ? (c.dark ? Colors.white.withValues(alpha: 0.12) : Colors.white.withValues(alpha: 0.9)) : c.soft;
+    final duration = context.moving(Motion.fade);
+    final plate = FractionallySizedBox(
+      widthFactor: 1 / _tabOrder.length,
+      heightFactor: 1,
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: DecoratedBox(decoration: BoxDecoration(color: c.tint, borderRadius: BorderRadius.circular(_barRadius - 5))),
+      ),
+    );
     final bar = Derived<int>(
       listenable: tab,
       read: () => tab.value,
-      builder: (context, current) => Stack(
+      builder: (context, current) => LayoutBuilder(builder: (context, box) {
+        final scale = _labelScale(context, box.maxWidth / _tabOrder.length - 8);
+        return Stack(
         children: [
           Positioned.fill(
-            child: AnimatedAlign(
-              duration: duration,
-              curve: slide,
-              alignment: Alignment(-1 + 2 * current / (_tabOrder.length - 1), 0),
-              child: FractionallySizedBox(
-                widthFactor: 1 / _tabOrder.length,
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: DecoratedBox(decoration: BoxDecoration(color: plate, borderRadius: BorderRadius.circular(_barRadius - 6))),
-                ),
-              ),
+            child: SpringValue(
+              target: current.toDouble(),
+              builder: (context, at) => Align(alignment: Alignment(-1 + 2 * at / (_tabOrder.length - 1), 0), child: plate),
             ),
           ),
           Row(
@@ -158,15 +226,10 @@ class AppBottomBar extends StatelessWidget {
                           SizedBox(
                             height: 30,
                             child: Center(
-                              child: AnimatedScale(
+                              child: TweenAnimationBuilder<Color?>(
                                 duration: duration,
-                                curve: Curves.easeOutBack,
-                                scale: i == current ? 1.06 : 1,
-                                child: TweenAnimationBuilder<Color?>(
-                                  duration: duration,
-                                  tween: ColorTween(end: i == current ? c.link : c.muted),
-                                  builder: (context, color, _) => AppIcon(_tabIcons[i], size: 22, color: color ?? c.muted),
-                                ),
+                                tween: ColorTween(end: i == current ? c.link : c.muted),
+                                builder: (context, color, _) => AppIcon(_tabIcons[i], size: 22, color: color ?? c.muted),
                               ),
                             ),
                           ),
@@ -175,7 +238,7 @@ class AppBottomBar extends StatelessWidget {
                             child: AnimatedDefaultTextStyle(
                               duration: duration,
                               style: T.dayName.copyWith(fontWeight: i == current ? FontWeight.w600 : FontWeight.w500, height: 14 / 11, color: i == current ? c.link : c.muted),
-                              child: Text(_tabLabels[i], maxLines: 1),
+                              child: Text(_tabLabels[i], maxLines: 1, softWrap: false, textScaler: TextScaler.linear(scale)),
                             ),
                           ),
                         ],
@@ -186,7 +249,8 @@ class AppBottomBar extends StatelessWidget {
             ],
           ),
         ],
-      ),
+      );
+      }),
     );
     final radius = BorderRadius.circular(_barRadius);
     if (!c.glass) {

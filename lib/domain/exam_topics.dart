@@ -1,6 +1,6 @@
 import 'time_utils.dart';
 
-const topicLimit = 150;
+const topicLimit = 500;
 
 const answerLimit = 4000;
 
@@ -9,6 +9,10 @@ const topicMinutes = 30;
 const reviewSteps = [1, 2, 4, 7, 14];
 
 const reviewReturn = 3;
+
+enum TicketState { fresh, hard, known }
+
+const ticketStateLabel = {TicketState.fresh: 'Не смотрел', TicketState.hard: 'Не знаю', TicketState.known: 'Знаю'};
 
 class ExamTopic {
   const ExamTopic({required this.id, required this.subject, required this.title, this.done = false, this.answer = '', this.level = 0, this.due});
@@ -35,6 +39,8 @@ class ExamTopic {
   ExamTopic rated(bool knows, DateTime today) => knows
       ? copyWith(done: true, level: (level + 1).clamp(1, reviewSteps.length), due: ymd(addDays(today, reviewSteps[level.clamp(0, reviewSteps.length - 1)])))
       : copyWith(done: false, level: 0, due: ymd(today));
+
+  TicketState get state => done ? TicketState.known : (due == null ? TicketState.fresh : TicketState.hard);
 
   bool dueOn(DateTime today) => !done || (due != null && due!.compareTo(ymd(today)) <= 0);
 
@@ -80,7 +86,9 @@ List<ExamTopic> addTopics(List<ExamTopic> all, String subject, String text, Stri
 
 int readiness(List<ExamTopic> topics) => topics.isEmpty ? 0 : (topics.where((t) => t.done).length * 100 / topics.length).round();
 
-String topicsText(String subject, List<ExamTopic> topics) => ['$subject, билеты', for (final (i, t) in topics.indexed) '${i + 1}. ${t.title}'].join('\n');
+String topicsText(String subject, List<ExamTopic> topics) => topics.any((t) => t.answer.isNotEmpty)
+    ? ['$subject, билеты', for (final (i, t) in topics.indexed) ['Билет ${i + 1}. ${t.title}', if (t.answer.isNotEmpty) t.answer].join('\n')].join('\n\n')
+    : ['$subject, билеты', for (final (i, t) in topics.indexed) '${i + 1}. ${t.title}'].join('\n');
 
 List<ExamTopic> reviewQueue(List<ExamTopic> topics, DateTime today) {
   final waiting = [for (final t in topics) if (t.dueOn(today)) t];
@@ -96,6 +104,15 @@ List<String> afterAnswer(List<String> queue, bool knows) {
 }
 
 typedef PlanDay = ({DateTime date, List<ExamTopic> topics});
+
+DateTime planStart(DateTime today, DateTime exam, Iterable<DateTime> busy) {
+  var start = today;
+  for (final day in busy) {
+    final after = addDays(day, 1);
+    if (day.isBefore(exam) && after.isAfter(start)) start = after.isBefore(exam) ? after : day;
+  }
+  return start;
+}
 
 List<PlanDay> studyPlan(List<ExamTopic> topics, DateTime today, DateTime exam) {
   final open = [for (final t in topics) if (!t.done) t];

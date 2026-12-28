@@ -21,6 +21,7 @@ import 'deadlines_page.dart';
 import 'note_editor.dart';
 import 'note_sheet.dart';
 import 'reminder_sheet.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'type_settings.dart';
@@ -329,16 +330,7 @@ class _Progress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(2),
-      child: SizedBox(
-        height: 4,
-        child: Stack(children: [
-          Positioned.fill(child: ColoredBox(color: c.soft)),
-          FractionallySizedBox(widthFactor: ratio.clamp(0.0, 1.0), child: ColoredBox(color: c.link)),
-        ]),
-      ),
-    );
+    return LiveBar(value: ratio, color: c.link, track: c.soft, height: 4);
   }
 }
 

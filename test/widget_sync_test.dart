@@ -36,13 +36,30 @@ class RecordingBridge implements NativeBridge {
   Future<bool> openCalendarFile(String path) async => true;
 
   @override
-  Future<bool> scheduleManual(int id, int at, String title, String body) async {
+  Future<bool> scheduleManual(int id, int at, String title, String body, {String page = ''}) async {
     notes[id] = (at, title, body);
     return true;
   }
 
   @override
   Future<void> cancelManual(int id) async => notes.remove(id);
+
+  @override
+  Future<bool> replaceManual(List<int> cancel, List<ManualNote> next) async {
+    cancel.forEach(notes.remove);
+    for (final n in next) {
+      notes[n.id] = (n.at, n.title, n.body);
+    }
+    return true;
+  }
+
+  final List<String> watched = [];
+
+  @override
+  Future<bool> watchAce(String data) async {
+    watched.add(data);
+    return true;
+  }
 
   @override
   Future<int> buildNumber() async => 0;
@@ -52,6 +69,18 @@ class RecordingBridge implements NativeBridge {
     final next = page;
     page = '';
     return next;
+  }
+
+  SharedInput? shared;
+  final List<(int, String)> alarms = [];
+
+  @override
+  Future<SharedInput?> takeShared() async => shared;
+
+  @override
+  Future<bool> setAlarm(int minute, String title) async {
+    alarms.add((minute, title));
+    return true;
   }
 
   @override

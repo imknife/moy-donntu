@@ -7,10 +7,12 @@ import '../domain/exam_topics.dart';
 import '../domain/models.dart';
 import '../domain/schedule.dart';
 import '../domain/schedule_share.dart';
+import '../domain/study_log.dart';
 import '../domain/study_tools.dart';
 import '../domain/time_utils.dart';
 import 'common.dart';
 import 'derived.dart';
+import 'focus_page.dart';
 import 'icons.dart';
 import 'lesson_card.dart';
 import 'lesson_route.dart';
@@ -21,6 +23,7 @@ import 'settings_group.dart';
 import 'share_sheet.dart';
 import 'sheet.dart';
 import 'theme.dart';
+import 'ticket_import.dart';
 import 'tickets_page.dart';
 import 'type_settings.dart';
 import 'widgets.dart';
@@ -37,6 +40,14 @@ String sessionWhen(SessionItem x) => '${dayShort[isoDay(x.date)]}, ${formatDayDa
 ScheduleModel? sourceModel(BuildContext context) {
   final app = context.app;
   return app.store.prefs.value.activeTeacher.isNotEmpty ? app.teacherModel.value : app.model.value;
+}
+
+void openPreparation(BuildContext context, SessionItem x) {
+  if (x.lesson.lesson.kind == 'consultation' || context.app.store.prefs.value.activeTeacher.isNotEmpty) {
+    openSessionItem(context, x);
+  } else {
+    context.open('exam', {'subject': x.lesson.lesson.subject});
+  }
 }
 
 void openSessionItem(BuildContext context, SessionItem x) {
@@ -97,6 +108,7 @@ class SessionPage extends StatelessWidget {
             const VGap(8),
             RowsCard(children: [
               MenuRow(icon: 'result', title: 'Итог сессии', onTap: () => context.open('results')),
+              MenuRow(icon: 'chart', title: 'Мой семестр', onTap: () => context.open('recap')),
               MenuRow(icon: 'bell', title: 'Напоминать накануне', trailing: const ExamAlertSwitch(), onTap: () => toggleExamAlerts(context)),
               MenuRow(icon: 'gradebook', title: 'Зачётная книжка', onTap: () => context.open('gradebook')),
               MenuRow(icon: 'academic', title: 'Учебный график', onTap: () => context.open('academic')),
@@ -178,7 +190,7 @@ class SessionHero extends StatelessWidget {
     final topics = topicsOf(context.app.store.topics.value, lesson.subject);
     return SurfaceCard(
       padding: const EdgeInsets.all(20),
-      onTap: () => openSessionItem(context, item),
+      onTap: () => openPreparation(context, item),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(daysLeftLabel(today, item.date), style: T.display.copyWith(fontSize: 34, height: 40 / 34, color: c.text)),
         const SizedBox(height: 10),
@@ -242,19 +254,10 @@ class ReadinessBar extends StatelessWidget {
     final value = readiness(topics);
     return Row(children: [
       Expanded(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(3),
-          child: SizedBox(
-            height: 6,
-            child: Stack(children: [
-              Positioned.fill(child: ColoredBox(color: c.track)),
-              AnimatedFractionallySizedBox(duration: context.motionEnabled ? const Duration(milliseconds: 220) : Duration.zero, curve: Curves.easeOutCubic, alignment: Alignment.centerLeft, widthFactor: value / 100, child: ColoredBox(color: c.link)),
-            ]),
-          ),
-        ),
+        child: LiveBar(value: value / 100, color: c.link, track: c.track),
       ),
       const SizedBox(width: 10),
-      Text('$value %', style: T.captionSemi.copyWith(color: c.text)),
+      LiveNumber(value: value, format: (v) => '${v.round()} %', style: T.captionSemi.copyWith(color: c.text)),
     ]);
   }
 }
@@ -268,15 +271,24 @@ class ExamPage extends StatefulWidget {
 }
 
 class _ExamPageState extends State<ExamPage> {
-  Future<void> _add() async {
-    final store = context.app.store;
-    final text = await askText(context, title: 'Билеты', hint: 'Можно вставить весь список вопросов', ok: 'Добавить');
-    if (text != null) store.setTopics(addTopics(store.topics.value, widget.subject, text, 't${DateTime.now().microsecondsSinceEpoch}'));
-  }
+  Future<void> _add() => showTicketImport(context, subject: widget.subject);
 
   void _toggle(ExamTopic topic) {
+    final app = context.app;
+    saveTopic(app, topic.done ? topic.toggled() : topic.rated(true, app.clock.value.today));
+  }
+
+  void _dropAsked(AskedQuestion item) {
     final store = context.app.store;
-    store.setTopics([for (final t in store.topics.value) t.id == topic.id ? t.toggled() : t]);
+    final before = store.asked.value;
+    store.setAsked([for (final x in before) if (x.id != item.id) x]);
+    showToast(context, 'Вопрос удалён', action: 'Вернуть', onAction: () => store.setAsked([...store.asked.value, item]));
+  }
+
+  Future<void> _addAsked() async {
+    final app = context.app;
+    final text = await askText(context, title: 'Что спросили', hint: 'Вопрос с экзамена', ok: 'Добавить');
+    if (text != null) app.store.addAsked(widget.subject, text, app.clock.value.today);
   }
 
   Future<void> _clear() async {
@@ -289,14 +301,21 @@ class _ExamPageState extends State<ExamPage> {
     final app = context.app;
     final c = context.pal;
     return ListenableBuilder(
-      listenable: Listenable.merge([app.model, app.teacherModel, app.store.topics, app.store.deadlines, app.clock]),
+      listenable: Listenable.merge([app.model, app.teacherModel, app.store.topics, app.store.asked, app.store.deadlines, app.clock]),
       builder: (context, _) {
         final today = app.clock.value.today;
         final model = sourceModel(context);
         final events = model == null ? const <SessionItem>[] : [for (final x in sessionItems(model)) if (x.lesson.lesson.subject == widget.subject) x];
         final target = events.where((x) => x.lesson.lesson.kind != 'consultation').lastOrNull;
         final topics = topicsOf(app.store.topics.value, widget.subject);
-        final plan = target == null ? const <PlanDay>[] : studyPlan(topics, today, target.date);
+        final hard = topics.where((t) => t.state == TicketState.hard).length;
+        final asked = askedFor(app.store.asked.value, widget.subject);
+        final busy = [
+          if (model != null && target != null)
+            for (final x in sessionItems(model))
+              if (x.lesson.lesson.kind != 'consultation' && !x.date.isBefore(today) && x.date.isBefore(target.date) && topicsOf(app.store.topics.value, x.lesson.lesson.subject).any((t) => !t.done)) x.date,
+        ];
+        final plan = target == null ? const <PlanDay>[] : studyPlan(topics, planStart(today, target.date, busy), target.date);
         return PageScaffold(
           title: 'Подготовка',
           actions: [
@@ -319,27 +338,36 @@ class _ExamPageState extends State<ExamPage> {
                     trailing: Text(daysLeftLabel(today, x.date), style: T.caption.copyWith(color: c.muted)),
                     onTap: () => openSessionItem(context, x),
                   ),
-              ]),
+                StudyTimeRow(subject: widget.subject),
+              ])
+            else
+              SettingsGroup(top: 0, children: [StudyTimeRow(subject: widget.subject)]),
             const SectionLabel('Билеты'),
             if (topics.isEmpty)
               EmptyBox(icon: 'checklist', title: 'Билетов пока нет', actionLabel: 'Добавить билеты', onAction: _add)
             else ...[
               SurfaceCard(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.fromLTRB(16, 16, 16, hard > 0 ? 4 : 16),
                 child: Column(children: [
                   ReadinessBar(topics: topics),
                   const SizedBox(height: 14),
                   Row(children: [
                     Expanded(child: PrimaryButton(label: 'Повторить', onTap: () => context.open('cards', {'subject': widget.subject}))),
                     const SizedBox(width: 8),
-                    Expanded(child: PrimaryButton(label: 'Вытянуть билет', secondary: true, onTap: () => context.open('ticket', {'subject': widget.subject}))),
+                    Expanded(child: PrimaryButton(label: 'Пробный экзамен', secondary: true, onTap: () => context.open('mock', {'subject': widget.subject}))),
                   ]),
+                  if (hard > 0)
+                    Tap(
+                      label: 'Повторить только «Не знаю», $hard',
+                      onTap: () => context.open('cards', {'subject': widget.subject, 'only': 'hard'}),
+                      child: SizedBox(height: 44, child: Center(child: Text('Только «Не знаю» · $hard', style: T.captionSemi.copyWith(color: c.link)))),
+                    ),
                 ]),
               ),
               const VGap(8),
               SurfaceCard(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Column(children: [for (final t in topics) TopicRow(topic: t, onTap: () => _toggle(t))]),
+                child: Column(children: [for (final t in topics) TopicRow(key: ValueKey(t.id), topic: t, onCheck: () => _toggle(t))]),
               ),
               if (plan.isNotEmpty) ...[
                 const SectionLabel('План по дням'),
@@ -352,13 +380,22 @@ class _ExamPageState extends State<ExamPage> {
                     ),
                 ]),
               ],
-              const VGap(8),
-              PrimaryButton(label: 'Удалить все билеты', secondary: true, onTap: _clear),
             ],
+            const SectionLabel('Что спросили'),
+            SettingsGroup(top: 0, children: [
+              for (final a in asked)
+                SettingsRow(
+                  title: a.text,
+                  trailing: Tap(label: 'Удалить вопрос', onTap: () => _dropAsked(a), child: SizedBox(width: 48, height: 48, child: Center(child: AppIcon('close', size: 16, color: c.muted)))),
+                ),
+              SettingsRow(icon: 'plus', title: 'Добавить вопрос', onTap: _addAsked),
+              if (asked.isNotEmpty) SettingsRow(icon: 'share', title: 'Поделиться', onTap: () => app.sharing.text(askedText(widget.subject, asked))),
+            ]),
             if (openDeadlinesFor(app.store.deadlines.value, widget.subject) case final list when list.isNotEmpty) ...[
               const SectionLabel('Дедлайны'),
               SettingsGroup(top: 0, children: [for (final d in list) SettingsRow(title: d.title, detail: deadlineWhen(d, today, app.clock.value.minute), onTap: () => context.open('deadlines'))]),
             ],
+            if (topics.isNotEmpty) ...[const VGap(16), PrimaryButton(label: 'Удалить все билеты', secondary: true, onTap: _clear)],
           ],
         );
       },
@@ -375,14 +412,7 @@ class CheckMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    return AnimatedContainer(
-      duration: context.motionEnabled ? const Duration(milliseconds: 180) : Duration.zero,
-      width: 22,
-      height: 22,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: done ? c.link : Colors.transparent, borderRadius: BorderRadius.circular(7), border: Border.all(color: done ? c.link : c.axis, width: 1.5)),
-      child: done ? AppIcon('check', size: 14, color: c.onLink) : null,
-    );
+    return CheckDraw(done: done, fill: c.link, ink: c.onLink, ring: c.axis);
   }
 }
 

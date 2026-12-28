@@ -27,6 +27,7 @@ public final class ChangeWatch {
 
     public static void check(Context context) {
         SharedPreferences store = context.getSharedPreferences("DonntuSchedule", Context.MODE_PRIVATE);
+        checkFeed(context, store);
         try {
             JSONObject snapshot = new JSONObject(store.getString("ds_widget", ""));
             String api = snapshot.optString("apiUrl");
@@ -43,9 +44,31 @@ public final class ChangeWatch {
             }
             store.edit().putLong(seenKey, version).commit();
             if (!snapshot.optBoolean("changeAlerts", true) || !ScheduleRuntime.mayNotify(context)) return;
-            notice(context, summary(pkg));
+            notice(context, summary(pkg), "changes");
         } catch (Exception error) {
             Log.w("DonntuSchedule", "Проверка изменений не удалась", error);
+        }
+    }
+
+    private static void checkFeed(Context context, SharedPreferences store) {
+        try {
+            JSONObject snapshot = new JSONObject(store.getString("ds_widget", ""));
+            String feed = snapshot.optString("feedUrl");
+            String group = snapshot.optString("groupCode");
+            if (feed.isEmpty() || group.isEmpty()) return;
+            JSONObject index = fetch(feed + "index.json");
+            JSONObject groups = index.optInt("schema") == 1 ? index.optJSONObject("groups") : null;
+            JSONObject entry = groups == null ? null : groups.optJSONObject(group);
+            if (entry == null) return;
+            String seenKey = "ds_feed_" + group;
+            long version = entry.optLong("version", 0);
+            long seen = Math.max(store.getLong(seenKey, 0), snapshot.optLong("feedVersion", 0));
+            if (version <= seen) return;
+            store.edit().putLong(seenKey, version).commit();
+            if (!snapshot.optBoolean("changeAlerts", true) || !ScheduleRuntime.mayNotify(context)) return;
+            notice(context, entry.optString("note", "Откройте расписание"), "notifications");
+        } catch (Exception error) {
+            Log.w("DonntuSchedule", "Проверка данных не удалась", error);
         }
     }
 
@@ -92,7 +115,7 @@ public final class ChangeWatch {
         return more > 0 ? head + " и ещё " + more : head;
     }
 
-    private static void notice(Context context, String body) {
+    private static void notice(Context context, String body, String page) {
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Изменения расписания", NotificationManager.IMPORTANCE_HIGH));
@@ -101,7 +124,8 @@ public final class ChangeWatch {
             .setSmallIcon(R.drawable.ic_stat_donntu)
             .setContentTitle("Расписание изменилось")
             .setContentText(body)
-            .setContentIntent(ScheduleRuntime.openApp(context))
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(StudyWidgets.open(context, NOTICE, page))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build();

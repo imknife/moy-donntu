@@ -19,6 +19,7 @@ import 'lesson_menu.dart';
 import 'motion.dart';
 import 'not_found.dart';
 import 'notices_page.dart';
+import 'saved_list.dart' show nowLine;
 import 'saved_schedules.dart';
 import 'share_sheet.dart';
 import 'widgets.dart' show BackBar;
@@ -61,6 +62,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   bool get _preview => widget.previewGroup != null || widget.previewTeacher != null;
   final ValueNotifier<double> _headerHeight = ValueNotifier(190);
   final ValueNotifier<double> _headerShift = ValueNotifier(0);
+  final ValueNotifier<double?> _dayTrack = ValueNotifier(null);
   final GlobalKey _headerKey = GlobalKey();
   ScheduleModel? _envModel;
   ScheduleEnv? _env;
@@ -130,6 +132,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     _mode.dispose();
     _headerHeight.dispose();
     _headerShift.dispose();
+    _dayTrack.dispose();
     super.dispose();
   }
 
@@ -164,6 +167,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       openCancelled: (row) => _openLesson(row.date, cancelledKey(row.lesson)),
       openDay: _openDay,
       motion: context.motionEnabled,
+      dayTrack: _dayTrack,
       hiddenKinds: hidden,
       marking: marking,
       lessonMenu: _own ? _openMenu : null,
@@ -250,7 +254,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           child: Derived<int>(
             listenable: _mode,
             read: () => _mode.value,
-            builder: (context, mode) => switch (mode) {
+            builder: (context, mode) => AnimatedSwitcher(
+              duration: context.moving(Motion.fade),
+              layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+              child: KeyedSubtree(key: ValueKey(mode), child: switch (mode) {
               0 => Derived<(bool, bool, String, bool, bool)>(
                   listenable: _c.store.prefs,
                   read: () {
@@ -274,9 +281,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     showGaps: flags.$4,
                   ),
                 ),
-              1 => WeekView(env: env),
-              _ => MonthView(env: env),
-            },
+              _ => PeriodPager(key: ValueKey((env, mode)), env: env, month: mode == 2),
+            }),
+            ),
           ),
         ),
         Positioned(
@@ -316,13 +323,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           read: () => _mode.value == 0,
           builder: (context, day) => day ? DayChips(env: _env!) : const SizedBox.shrink(),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
       ],
     );
   }
 
   Widget _titleRow(BuildContext context, Pal c) {
-    Widget action(String label, String icon, VoidCallback onTap) => Tap(label: label, onTap: onTap, child: SizedBox(width: 44, height: 40, child: Center(child: AppIcon(icon, size: 22, color: c.text))));
+    Widget action(String label, String icon, VoidCallback onTap) => Tap(label: label, onTap: onTap, child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon(icon, size: 22, color: c.text))));
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 5, 0),
       child: Row(
@@ -365,14 +372,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         builder: (context, saved) => Tap(
           label: saved ? 'Убрать из сохранённых' : 'Сохранить расписание',
           onTap: () => widget.previewTeacher != null ? toggleSavedTeacher(_c, widget.previewTeacher!) : toggleSavedGroup(_c, widget.previewGroup!),
-          child: SizedBox(width: 44, height: 40, child: Center(child: AppIcon('star', size: 22, color: saved ? c.link : c.muted))),
+          child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon('star', size: 22, color: saved ? c.link : c.muted))),
         ),
       );
 
   Widget _infoRow(BuildContext context, Pal c, ScheduleModel model) {
     final style = T.caption.copyWith(height: 16 / 13, color: c.muted);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Derived<(String, String, String)>(
         listenable: Listenable.merge([_selected, _mode, _c.clock, _c.store.selection, _c.store.prefs]),
         read: () {
@@ -388,7 +395,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             final (full, short, group) = info;
             final scaler = MediaQuery.textScalerOf(context);
             double measure(String text, TextStyle style) {
-              final painter = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
+              final painter = TextPainter(text: TextSpan(text: text, style: DefaultTextStyle.of(context).style.merge(style)), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
               return painter.width;
             }
 
@@ -427,7 +434,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           listenable: Listenable.merge([_selected, _mode, _c.clock]),
           read: _awayFromToday,
           builder: (context, away) => AnimatedSwitcher(
-            duration: MotionPolicy.enabled ? const Duration(milliseconds: 220) : Duration.zero,
+            duration: context.moving(Motion.move),
+            switchInCurve: Motion.enter,
             transitionBuilder: (child, animation) => FadeTransition(
               opacity: animation,
               child: SlideTransition(position: Tween(begin: const Offset(0, 0.6), end: Offset.zero).animate(animation), child: child),
@@ -464,7 +472,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       padding: EdgeInsets.only(left: 8, right: _preview ? 8 : 4),
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: c.hairline)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Flexible(child: Text(group, maxLines: 1, overflow: TextOverflow.ellipsis, style: label)),
+        Flexible(child: group.length <= 18 ? FittedBox(fit: BoxFit.scaleDown, child: Text(group, maxLines: 1, softWrap: false, style: label)) : Text(group, maxLines: 1, overflow: TextOverflow.ellipsis, style: label)),
         if (!_preview) ...[
           const SizedBox(width: 2),
           AppIcon('chevronDown', size: 16, color: c.muted),
@@ -472,7 +480,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       ]),
     );
     if (_preview) return box;
-    return Tap(label: 'Расписание', onTap: _openPicker, child: box);
+    return Tap(label: 'Расписание', onTap: _openPicker, child: HitHeight(child: box));
   }
 
   Widget _previewNotice(BuildContext context, Pal c) => Padding(
@@ -482,7 +490,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           decoration: surfaceDecoration(c, 14),
           child: Row(
             children: [
-              Expanded(child: Text(widget.previewTeacher != null ? fullTeacherName(widget.previewTeacher!, _c.names) : 'Чужая группа · ваша ${_c.store.selection.value.group}'.cased, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.caption.copyWith(color: c.muted))),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(widget.previewTeacher != null ? fullTeacherName(widget.previewTeacher!, _c.names) : 'Чужая группа · ваша ${_c.store.selection.value.group}'.cased, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.caption.copyWith(color: c.muted)),
+                  if (widget.previewTeacher != null) _teacherPlace(c),
+                ]),
+              ),
               const SizedBox(width: 8),
               Tap(
                 label: widget.previewTeacher != null ? 'Сделать это расписание моим' : 'Сделать ${widget.previewGroup} моей группой',
@@ -507,6 +520,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ),
       );
 
+  Widget _teacherPlace(Pal c) => Derived<String?>(
+        listenable: Listenable.merge([_previewModel, _c.clock]),
+        read: () {
+          final model = _previewModel.value;
+          final now = _c.clock.value;
+          return model == null ? null : nowLine(model, now.today, now.minute);
+        },
+        builder: (context, place) => place == null ? const SizedBox.shrink() : Text(place, maxLines: 2, overflow: TextOverflow.ellipsis, style: T.captionSemi.copyWith(color: c.text)),
+      );
+
   Widget _controlsRow(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 4, 2),
@@ -522,7 +545,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 read: () => _mode.value,
                 builder: (context, m) => ModeSwitch(value: m, onChanged: (i) => _mode.value = i, compact: box.maxWidth < 360),
               ),
-              PeriodNav(selected: _selected, mode: _mode, onStep: _step, compact: box.maxWidth < 360),
+              PeriodNav(selected: _selected, mode: _mode, onStep: _step, arrowWidth: box.maxWidth < 320 ? 44 : (box.maxWidth < 360 ? 32 : 36)),
             ],
           ),
         ),

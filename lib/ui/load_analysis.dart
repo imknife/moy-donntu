@@ -7,6 +7,7 @@ import 'common.dart';
 import 'derived.dart';
 import 'scope.dart';
 import 'settings_group.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'type_settings.dart';
 import 'widgets.dart';
@@ -265,23 +266,11 @@ class _ByKindCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(child: Text(kindLabel[kinds[i].key] ?? kinds[i].key, style: T.body.copyWith(color: c.text))),
-                Text('${(kinds[i].value / report.pairs * 100).round()}%', style: T.body.copyWith(color: c.muted)),
+                LiveNumber(value: kinds[i].value / report.pairs * 100, format: (v) => '${v.round()}%', style: T.body.copyWith(color: c.muted)),
               ],
             ),
             const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: SizedBox(
-                height: 8,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ColoredBox(color: c.background),
-                    FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: (kinds[i].value / report.pairs).clamp(0.0, 1.0), child: ColoredBox(color: c.kindTone(kinds[i].key)?.$1 ?? c.axis)),
-                  ],
-                ),
-              ),
-            ),
+            LiveBar(value: kinds[i].value / report.pairs, color: c.kindTone(kinds[i].key)?.$1 ?? c.axis, track: c.background, height: 8),
           ],
         ],
       ),

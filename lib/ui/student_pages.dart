@@ -5,6 +5,7 @@ import '../data/resources.dart';
 import '../domain/ace.dart';
 import '../domain/cabinet_feed.dart';
 import '../domain/grades.dart';
+import '../domain/official.dart';
 import '../domain/time_utils.dart';
 import 'common.dart';
 import 'derived.dart';
@@ -438,8 +439,9 @@ class _FeedRow extends StatelessWidget {
     final c = context.pal;
     final absence = absenceOf(item);
     final lines = item.text.split('\n');
-    final title = absence != null ? absence.dis : lines.first;
-    final detail = absence != null ? 'Пропуск · ${absence.date ?? ''}' : [item.category, item.date].where((e) => e != null && e.isNotEmpty).join(' · ');
+    final grade = gradeNews(item);
+    final title = absence?.dis ?? grade?.subject ?? lines.first;
+    final detail = absence != null ? 'Пропуск · ${absence.date ?? ''}' : grade != null ? '${grade.word} · ${examDate(grade.date)}' : [item.category, item.date].where((e) => e != null && e.isNotEmpty).join(' · ');
     final rest = lines.skip(1).join(' · ');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -449,7 +451,7 @@ class _FeedRow extends StatelessWidget {
           Expanded(child: Text(title, style: T.subject.copyWith(color: c.text))),
         ]),
         Text(detail, style: T.caption.copyWith(color: c.muted)),
-        if (absence == null && rest.isNotEmpty) Text(rest, style: T.caption.copyWith(color: c.muted)),
+        if (absence == null && grade == null && rest.isNotEmpty) Text(rest, style: T.caption.copyWith(color: c.muted)),
       ]),
     );
   }

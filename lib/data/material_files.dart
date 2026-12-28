@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -25,6 +26,7 @@ class MaterialFile {
 
 abstract class MaterialFiles {
   Future<({String name, String path, int? size})?> pick();
+  Future<({String name, Uint8List bytes})?> read();
   Future<void> open(String path, String name);
   Future<void> delete(String path);
 }
@@ -44,6 +46,14 @@ class PlatformMaterialFiles implements MaterialFiles {
       await target.writeAsBytes(await file.readAsBytes());
     }
     return (name: file.name, path: target.path, size: await file.length());
+  }
+
+  @override
+  Future<({String name, Uint8List bytes})?> read() async {
+    final file = await FilePicker.pickFile();
+    if (file == null) return null;
+    final source = file.path;
+    return (name: file.name, bytes: source != null ? await File(source).readAsBytes() : await file.readAsBytes());
   }
 
   @override

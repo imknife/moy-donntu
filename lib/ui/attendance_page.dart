@@ -3,12 +3,15 @@ import 'package:flutter/services.dart';
 
 import '../data/app_controller.dart';
 import '../domain/attendance.dart';
+import '../domain/grades.dart' show normalText;
+import '../domain/official.dart';
 import '../domain/schedule.dart';
 import '../domain/subject_card.dart';
 import '../domain/time_utils.dart';
 import 'common.dart';
 import 'derived.dart';
 import 'icons.dart';
+import 'motion.dart';
 import 'scope.dart';
 import 'settings_group.dart';
 import 'sheet.dart';
@@ -183,7 +186,7 @@ Future<void> showMissesSheet(BuildContext context, String subject) {
           StepperRow(title: 'Мой лимит', value: card.missLimit, empty: 'Нет', onChanged: (v) => app.store.setSubject(subject, (s) => s.copyWith(missLimit: v))),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            child: Text('Всего ${missesLabel(marked + card.extraMisses)}', style: T.subject.copyWith(color: ctx.pal.text)),
+            child: LiveNumber(value: marked + card.extraMisses, format: (v) => 'Всего ${missesLabel(v.round())}', style: T.subject.copyWith(color: ctx.pal.text)),
           ),
         ]);
       },
@@ -230,8 +233,52 @@ class StepperRow extends StatelessWidget {
   }
 }
 
-class AttendancePage extends StatelessWidget {
+List<LessonMark> unmarkedPasses(AppController app, PassJournal journal) {
+  final out = <String, LessonMark>{};
+  final past = pastOf(app);
+  for (final p in journal.items) {
+    if (p.late) continue;
+    final pairs = [
+      for (final x in past)
+        if (ymd(x.date) == p.date && normalText(x.lesson.lesson.subject) == normalText(p.subject) && passTypeLabel(p.type) == kindLabel[x.lesson.lesson.kind]) x,
+    ];
+    if (pairs.length > (p.hours / 2).ceil()) continue;
+    for (final x in pairs) {
+      if (app.store.markOf(x.date, x.lesson.key)?.visit == Visit.absent) continue;
+      final mark = LessonMark.of(x.date, x.lesson, Visit.absent).copyWith(reason: p.value.toUpperCase().startsWith('Б') ? AbsenceReason.sick : p.excused ? AbsenceReason.excused : AbsenceReason.noReason);
+      out[mark.id] = mark;
+    }
+  }
+  return out.values.toList();
+}
+
+class AttendancePage extends StatefulWidget {
   const AttendancePage({super.key});
+
+  @override
+  State<AttendancePage> createState() => _AttendancePageState();
+}
+
+class _AttendancePageState extends State<AttendancePage> {
+  bool _asked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_asked) return;
+    _asked = true;
+    if (context.app.session.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? context.app.auth.passes.refresh() : null);
+  }
+
+  void _takeJournal(BuildContext context, List<LessonMark> marks) {
+    final store = context.app.store;
+    final before = [for (final m in marks) ?store.marks.value.where((x) => x.id == m.id).firstOrNull];
+    store.setMarks(marks);
+    showToast(context, 'Перенесено: ${marks.length}', action: 'Вернуть', onAction: () {
+      store.removeMarks({for (final m in marks) m.id});
+      store.setMarks(before);
+    });
+  }
 
   Future<void> _markAll(BuildContext context, List<PastLesson> open) async {
     final app = context.app;
@@ -245,12 +292,13 @@ class AttendancePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.app;
     return ListenableBuilder(
-      listenable: Listenable.merge([app.model, app.store.marks, app.store.subjects, app.store.prefs, app.clock, app.session, app.auth.feed]),
+      listenable: Listenable.merge([app.model, app.store.marks, app.store.subjects, app.store.prefs, app.clock, app.session, app.auth.passes]),
       builder: (context, _) {
         final c = context.pal;
         final summary = missesOf(app);
         final open = unmarkedOf(app).reversed.toList();
-        final official = app.session.value == null ? null : app.auth.feed.value.data?.absences;
+        final journal = app.session.value == null ? null : app.auth.passes.value.data;
+        final missing = journal == null ? const <LessonMark>[] : unmarkedPasses(app, journal);
         final missed = [for (final m in app.store.marks.value) if (m.visit == Visit.absent) m]..sort((a, b) => b.date.compareTo(a.date));
         return PageScaffold(
           title: 'Мои пропуски',
@@ -270,7 +318,6 @@ class AttendancePage extends StatelessWidget {
                         [
                           plural(summary.total, 'пропуск', 'пропуска', 'пропусков'),
                           if (summary.marked > 0) 'был на ${(summary.present * 100 / summary.marked).round()} % отмеченных',
-                          if (official != null && official > 0) 'в кабинете $official',
                         ].join('\n'),
                         style: T.caption.copyWith(color: c.muted),
                       ),
@@ -278,6 +325,22 @@ class AttendancePage extends StatelessWidget {
                   ),
                 ]),
               ),
+              if (journal != null) ...[
+                SectionLabel('В журнале · ${hoursLabel(journal.hours)}'),
+                SettingsGroup(top: 0, children: [
+                  if (journal.items.isEmpty) const SettingsRow(title: 'Пропусков нет'),
+                  for (final p in journal.items.take(20))
+                    SettingsRow(
+                      title: shownSubject(app.store.subjects.value, p.subject),
+                      detail: [if (parseYmd(p.date) case final day?) formatDayDate(day), passTypeLabel(p.type).toLowerCase(), if (p.label != 'Пропуск') p.label.toLowerCase()].join(' · '),
+                      trailing: Text('${p.hours} ч', style: T.subject.copyWith(color: p.late || p.excused ? c.muted : c.text)),
+                    ),
+                ]),
+                if (missing.isNotEmpty) ...[
+                  const VGap(8),
+                  PrimaryButton(label: 'Перенести в мои пропуски', secondary: true, onTap: () => _takeJournal(context, missing)),
+                ],
+              ],
               if (summary.subjects.isNotEmpty) ...[
                 const SectionLabel('Предметы'),
                 SettingsGroup(top: 0, children: [

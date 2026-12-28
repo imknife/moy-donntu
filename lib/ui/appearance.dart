@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/store.dart';
+import '../domain/season.dart';
 import 'theme.dart';
 
 const accentPresets = <int>[
@@ -78,7 +79,7 @@ Color onColor(Color color) {
   return contrastRatio(color, Colors.white) >= contrastRatio(color, Colors.black) ? Colors.white : Colors.black;
 }
 
-Pal resolvePal(Pal base, Prefs prefs) {
+Pal resolvePal(Pal base, Prefs prefs, {Season season = Season.none}) {
   var pal = base;
   if (prefs.accent != 0) {
     final seed = readableOn(Color(prefs.accent), base.surface);
@@ -109,5 +110,7 @@ Pal resolvePal(Pal base, Prefs prefs) {
     corner: prefs.roundCorners ? roundCorner : softCorner,
     daySolid: prefs.daySolid,
     glass: prefs.glassMenu,
+    season: prefs.seasonal ? season : Season.none,
+    pet: prefs.seasonal && prefs.pet && season != Season.none,
   );
 }

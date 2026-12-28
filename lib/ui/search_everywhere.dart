@@ -43,7 +43,7 @@ class EverywhereHits extends StatelessWidget {
     final app = context.app;
     final date = ymd(app.clock.value.today);
     return ListenableBuilder(
-      listenable: Listenable.merge([app.hub.watch(teachersSpec()), app.hub.watch(roomsSpec()), app.model, app.store.notes, app.store.deadlines]),
+      listenable: Listenable.merge([app.hub.watch(teachersSpec()), app.hub.watch(roomsSpec()), app.model, app.store.notes, app.store.deadlines, app.store.topics]),
       builder: (context, _) {
         final teachersState = app.hub.watch(teachersSpec(), refresh: false).value;
         final roomsState = app.hub.watch(roomsSpec(), refresh: false).value;
@@ -54,12 +54,14 @@ class EverywhereHits extends StatelessWidget {
         final rooms = bestMatches(roomsState.data?.free ?? const <FreeRoom>[], query, (r) => r.label, limit: 8);
         final notes = bestMatches(app.store.notes.value, query, (n) => '${n.title} ${n.text}');
         final deadlines = bestMatches(app.store.deadlines.value, query, (d) => '${d.title} ${d.details}');
+        final tickets = bestMatches(app.store.topics.value, query, (t) => '${t.title} ${t.answer}');
         final sections = <(String, List<Widget>)>[
           ('Сервисы', [for (final s in found) MenuRow(icon: s.icon, title: s.name, onTap: () => context.open(s.route))]),
           ('Предметы', [for (final s in subjects) MenuRow(icon: 'lecture', title: s, onTap: () => context.open('subject', {'name': s}))]),
           ('Группы', [for (final g in groups) MenuRow(icon: 'people', title: g.code, onTap: () => onOpen(RecentSearch(g.code, 'group', {'group': g.code})))]),
           ('Преподаватели', [for (final t in teachers) MenuRow(icon: 'teacher', title: fullTeacherName(t.name, app.names), onTap: () => onOpen(RecentSearch(t.name, 'teacher', {'name': t.name})))]),
           ('Аудитории', [for (final r in rooms) MenuRow(icon: 'room', title: 'Аудитория ${r.label}', onTap: () => onOpen(RecentSearch('Аудитория ${r.label}', 'room', {'room': r.label, 'date': date})))]),
+          ('Билеты', [for (final t in tickets) MenuRow(icon: 'cards', title: t.title, detail: t.subject, onTap: () => context.open('ticket', {'subject': t.subject, 'id': t.id}))]),
           ('Дедлайны', [for (final d in deadlines) MenuRow(icon: 'deadline', title: d.title, onTap: () => context.open('deadlines'))]),
           ('Заметки', [for (final n in notes) MenuRow(icon: 'note', title: n.title.isNotEmpty ? n.title : n.text.split('\n').first, onTap: () => context.open('note', {'id': n.id}))]),
         ].where((s) => s.$2.isNotEmpty);

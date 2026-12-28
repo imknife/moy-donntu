@@ -174,7 +174,7 @@ class _ThemePageState extends State<ThemePage> {
                                             index: i,
                                             initial: _index,
                                             background: c.pageGray,
-                                            child: ThemePreview(pal: _previewPal(lookPresets[i], prefs, c.dark), live: prefs.activeTeacher.isNotEmpty || context.app.store.selection.value.group.isNotEmpty),
+                                            child: ThemePreview(pal: _previewPal(lookPresets[i], prefs, c), live: prefs.activeTeacher.isNotEmpty || context.app.store.selection.value.group.isNotEmpty),
                                           ),
                                         ),
                                       ),
@@ -212,10 +212,10 @@ class _ThemePageState extends State<ThemePage> {
 
 }
 
-Pal _previewPal(LookPreset preset, Prefs prefs, bool currentDark) {
-  final dark = preset.dark ?? currentDark;
+Pal _previewPal(LookPreset preset, Prefs prefs, Pal current) {
+  final dark = preset.dark ?? current.dark;
   final base = dark ? Pal.darkPal : Pal.light;
-  return resolvePal(base, preset.applyTo(prefs).copyWith(theme: dark ? ThemeChoice.dark : ThemeChoice.light));
+  return resolvePal(base, preset.applyTo(prefs).copyWith(theme: dark ? ThemeChoice.dark : ThemeChoice.light), season: current.season);
 }
 
 class _SnapPhysics extends PageScrollPhysics {

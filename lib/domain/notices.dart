@@ -39,10 +39,16 @@ List<Notice> buildNotices({
   int feedUnread = 0,
   int updateBuild = 0,
   String updateText = '',
+  List<({String id, String subject, String word, String date})> grades = const [],
+  int dataVersion = 0,
+  String dataText = '',
 }) {
   final notices = <Notice>[];
   if (updateBuild > 0) {
     notices.add(Notice(id: 'update:$updateBuild', icon: 'sync', title: 'Доступно обновление', text: updateText, route: 'update'));
+  }
+  if (dataVersion > 0) {
+    notices.add(Notice(id: 'data:$dataVersion', icon: 'changes', title: 'Расписание изменилось', text: dataText, route: dataText.startsWith('Обновлены пары') ? 'schedule' : 'session'));
   }
   for (final change in changes) {
     final (verb, tail) = changeVerb(change);
@@ -64,6 +70,10 @@ List<Notice> buildNotices({
       text: bucket == DeadlineBucket.overdue ? deadlineWhen(d, today, minute) : 'Срок сегодня',
       route: 'deadlines',
     ));
+  }
+  for (final g in grades) {
+    final day = parseYmd(g.date);
+    notices.add(Notice(id: 'grade:${g.id}', icon: 'result', title: g.subject, text: [g.word, if (day != null) formatDayDate(day)].join(' · '), route: 'gradebook'));
   }
   if (feedAbsences > 0 || feedUnread > 0) {
     notices.add(Notice(id: 'feed:$feedAbsences:$feedUnread', icon: 'bell', title: 'Лента кабинета', text: feedSummary(feedAbsences, feedUnread), route: 'cabinet'));

@@ -13,7 +13,7 @@ class DaySwipe extends StatefulWidget {
 }
 
 class _DaySwipeState extends State<DaySwipe> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 120));
+  late final AnimationController _controller = AnimationController(vsync: this, duration: Motion.fade);
   double _offset = 0;
   double _from = 0;
   double _to = 0;
@@ -35,7 +35,7 @@ class _DaySwipeState extends State<DaySwipe> with SingleTickerProviderStateMixin
   double _width = 360;
 
   void _tick() {
-    final t = Curves.easeOutCubic.transform(_controller.value);
+    final t = Motion.soft.transform(_controller.value);
     setState(() => _offset = _from + (_to - _from) * t);
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'derived.dart';
+import 'icon_pad.dart';
 import 'icons.dart';
 import 'motion.dart';
 import 'theme.dart';
@@ -16,48 +17,50 @@ class SegmentedPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    final duration = context.motionEnabled ? const Duration(milliseconds: 220) : Duration.zero;
+    final duration = context.moving(Motion.move);
     final count = options.length;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: c.track, borderRadius: rounded(8)),
-      child: LayoutBuilder(
+    final space = height < 38 ? (44 - height) / 2 : 3.0;
+    return LayoutBuilder(
         builder: (context, box) {
-          final cell = (box.maxWidth - 2 * (count - 1)) / count;
+          final cell = (box.maxWidth - 6 - 2 * (count - 1)) / count;
           return Stack(
             children: [
-              AnimatedPositioned(
-                duration: duration,
-                curve: Curves.easeOutCubic,
-                left: value * (cell + 2),
-                top: 0,
-                width: cell,
-                height: height,
-                child: DecoratedBox(decoration: BoxDecoration(color: c.segmentOn, borderRadius: rounded(6))),
+              Positioned(left: 0, right: 0, top: space - 3, bottom: space - 3, child: DecoratedBox(decoration: BoxDecoration(color: c.track, borderRadius: rounded(8)))),
+              SpringValue(
+                target: value.toDouble(),
+                builder: (context, at) => Positioned(
+                  left: 3 + at * (cell + 2),
+                  top: space,
+                  width: cell,
+                  height: height,
+                  child: DecoratedBox(decoration: BoxDecoration(color: c.segmentOn, borderRadius: rounded(6))),
+                ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.max,
-                children: [
-                  for (var i = 0; i < count; i++) ...[
-                    if (i > 0) const SizedBox(width: 2),
-                    _segment(context, c, i, duration),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Row(
+                  mainAxisSize: MainAxisSize.max,
+                  children: [
+                    for (var i = 0; i < count; i++) ...[
+                      if (i > 0) const SizedBox(width: 2),
+                      _segment(context, c, i, height + 2 * space, duration),
+                    ],
                   ],
-                ],
+                ),
               ),
             ],
           );
         },
-      ),
-    );
+      );
   }
 
-  Widget _segment(BuildContext context, Pal c, int i, Duration duration) {
+  Widget _segment(BuildContext context, Pal c, int i, double tall, Duration duration) {
     final selected = i == value;
     final cell = Tap(
       label: options[i],
       onTap: () => onChanged(i),
       child: SizedBox(
-        height: height,
+        height: tall,
         child: Center(
           child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -126,13 +129,7 @@ class MenuRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(color: c.background, borderRadius: rounded(10)),
-              alignment: Alignment.center,
-              child: AppIcon(icon, size: 20, color: c.text),
-            ),
+            IconPad(icon, size: 36, iconSize: 20),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -173,8 +170,8 @@ class BackBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    return SizedBox(
-      height: 56,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
       child: Row(
         children: [
           Tap(

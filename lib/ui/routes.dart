@@ -10,8 +10,10 @@ import 'deadlines_page.dart';
 import 'load_analysis.dart';
 import 'directory_pages.dart';
 import 'changes_page.dart';
+import 'focus_page.dart';
 import 'groups_pages.dart';
 import 'lesson_page.dart';
+import 'mock_page.dart';
 import 'motion.dart';
 import 'note_editor.dart';
 import 'notes_page.dart';
@@ -25,6 +27,7 @@ import 'attendance_page.dart';
 import 'badges_page.dart';
 import 'compare_page.dart';
 import 'own_lessons_page.dart';
+import 'recap_page.dart';
 import 'reminders_page.dart';
 import 'results_page.dart';
 import 'session_page.dart';
@@ -33,11 +36,17 @@ import 'page_types.dart';
 import 'stage3_pages.dart';
 import 'subjects_page.dart';
 import 'theme_page.dart';
+import 'ticket_import.dart';
 import 'tickets_page.dart';
+import 'year_page.dart';
 
 String _p(Map<String, String> params, String key) => params[key] ?? '';
 
-const launchPages = {'next-exam', 'session', 'deadlines', 'deadlines?new=1', 'rooms', 'attendance'};
+const launchPages = {'next-exam', 'session', 'deadlines', 'deadlines?new=1', 'rooms', 'attendance', 'focus', 'import', 'changes', 'notifications', 'results', 'gradebook'};
+
+const _launchWithSubject = ['ticket?', 'focus?', 'exam?'];
+
+bool canLaunch(String page) => launchPages.contains(page) || _launchWithSubject.any(page.startsWith);
 
 Widget _nextExam(BuildContext context) {
   final now = context.app.clock.value;
@@ -83,8 +92,13 @@ final Map<String, PageBuilder> pageBuilders = {
   'session': (c, p) => const SessionPage(),
   'exam': (c, p) => ExamPage(subject: _p(p, 'subject')),
   'next-exam': (c, p) => _nextExam(c),
-  'cards': (c, p) => CardsPage(subject: _p(p, 'subject')),
-  'ticket': (c, p) => TicketPage(subject: _p(p, 'subject')),
+  'cards': (c, p) => CardsPage(subject: _p(p, 'subject'), hard: p['only'] == 'hard'),
+  'ticket': (c, p) => TicketPage(subject: _p(p, 'subject'), id: p['id']),
+  'import': (c, p) => const ImportPage(),
+  'mock': (c, p) => MockPage(subject: _p(p, 'subject')),
+  'focus': (c, p) => FocusPage(subject: p['subject'], rest: p['rest'] == '1'),
+  'recap': (c, p) => const RecapPage(),
+  'year': (c, p) => const YearPage(),
   'results': (c, p) => const ResultsPage(),
   'subjects': (c, p) => const SubjectsPage(),
   'subject': (c, p) => SubjectPage(name: _p(p, 'name')),

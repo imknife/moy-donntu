@@ -7,6 +7,7 @@ import '../domain/planned.dart';
 import '../domain/schedule.dart';
 import '../domain/time_utils.dart';
 import 'derived.dart';
+import 'icon_pad.dart';
 import 'icons.dart';
 import 'scope.dart';
 import 'theme.dart';
@@ -68,13 +69,7 @@ class ScheduleRow extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.only(left: 16, top: 8, bottom: 8),
               child: Row(children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(color: current ? c.tint : c.background, borderRadius: rounded(10)),
-                  alignment: Alignment.center,
-                  child: AppIcon(current ? 'check' : icon, size: 20, color: current ? c.link : c.text),
-                ),
+                IconPad(current ? 'check' : icon, size: 36, iconSize: 20, colors: current ? (c.link, c.tint) : null),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(title, style: T.subject.copyWith(color: c.text)), ?detail])),
               ]),

@@ -9,6 +9,7 @@ import 'common.dart';
 import 'derived.dart';
 import 'icons.dart';
 import 'scope.dart';
+import 'motion.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'type_settings.dart';
@@ -30,22 +31,15 @@ class NoteBody extends StatelessWidget {
           if (l.isTodo)
             Tap(
               label: l.text,
-              onTap: () => onToggle(l.index),
+              onTap: () {
+                l.checked ? Motion.tick() : Motion.done();
+                onToggle(l.index);
+              },
               child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 36),
+                constraints: const BoxConstraints(minHeight: 44),
                 child: Row(
                   children: [
-                    Container(
-                      width: 20,
-                      height: 20,
-                      decoration: BoxDecoration(
-                        color: l.checked ? c.link : Colors.transparent,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: l.checked ? c.link : c.muted, width: 1.5),
-                      ),
-                      alignment: Alignment.center,
-                      child: l.checked ? AppIcon('check', size: 14, color: c.onLink) : null,
-                    ),
+                    CheckDraw(done: l.checked, size: 20, radius: 6, fill: c.link, ink: c.onLink, ring: c.muted),
                     const SizedBox(width: 10),
                     Expanded(child: Text(l.text, style: T.body.copyWith(color: l.checked ? c.muted : c.text, decoration: l.checked ? TextDecoration.lineThrough : null))),
                   ],

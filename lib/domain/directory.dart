@@ -143,6 +143,9 @@ Iterable<Lesson> _allLessons(GroupPackage pkg) sync* {
   for (final o in pkg.overrides) {
     if (o.lesson != null) yield o.lesson!;
   }
+  for (final e in pkg.planned) {
+    if (parseYmd(e.date) case final day?) yield e.lessonOn(day);
+  }
 }
 
 FreeRooms roomList(List<GroupPackage> packages) {

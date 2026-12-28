@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../data/schedule_model.dart';
 import '../domain/time_utils.dart';
 import 'derived.dart';
 import 'schedule_env.dart';
 import 'theme.dart';
+import 'week_slide.dart';
 import 'widgets.dart' show scaled;
 
 class DayChips extends StatelessWidget {
@@ -13,16 +13,25 @@ class DayChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Derived<DateTime>(
-      listenable: env.selected,
-      read: () => startOfIsoWeek(env.selected.value),
-      builder: (context, monday) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(
-          children: [
-            for (var i = 0; i < 7; i++)
-              Expanded(child: _Chip(key: ValueKey(i), day: addDays(monday, i), kinds: env.model.kinds(addDays(monday, i)), selected: env.selected, clock: env.clock)),
-          ],
+    final c = context.pal;
+    final side = MediaQuery.sizeOf(context).width < 336 ? 6.0 : 12.0;
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: Derived<DateTime>(
+        listenable: env.selected,
+        read: () => env.selected.value,
+        builder: (context, selected) => WeekSlide(
+          selected: selected,
+          track: env.dayTrack,
+          onWeek: (step) => env.selected.value = addDays(env.selected.value, 7 * step),
+          plate: Padding(padding: const EdgeInsets.symmetric(horizontal: 2), child: DecoratedBox(decoration: BoxDecoration(color: c.dayOn, borderRadius: rounded(10)))),
+          cell: (context, day, glow) => _Chip(
+            day: day,
+            glow: glow,
+            kinds: env.model.kinds(day),
+            today: sameDay(day, env.clock.value.today),
+            onTap: () => env.selected.value = day,
+          ),
         ),
       ),
     );
@@ -30,61 +39,69 @@ class DayChips extends StatelessWidget {
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({super.key, required this.day, required this.kinds, required this.selected, required this.clock});
+  const _Chip({required this.day, required this.glow, required this.kinds, required this.today, required this.onTap});
   final DateTime day;
+  final double glow;
   final List<String> kinds;
-  final ValueNotifier<DateTime> selected;
-  final MskClock clock;
+  final bool today;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    return Derived<bool>(
-      listenable: selected,
-      read: () => sameDay(selected.value, day),
-      builder: (context, sel) {
-        final isToday = sameDay(day, clock.value.today);
-        final accent = sel || isToday;
-        return Tap(
-          label: '${dayShort[isoDay(day)]}, ${day.day}',
-          onTap: () => selected.value = day,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 52),
-              child: Container(
-                padding: const EdgeInsets.only(top: 2, bottom: 3),
-                decoration: BoxDecoration(
-                  color: sel ? c.dayOn : Colors.transparent,
-                  borderRadius: rounded(10),
-                  border: Border.all(color: isToday && !sel ? c.link : Colors.transparent),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(dayShort[isoDay(day)], style: T.dayName.copyWith(color: sel ? c.dayOnText : (accent ? c.link : c.muted))),
-                    SizedBox(height: scaled(context, 24), child: Center(child: Text('${day.day}', style: (sel ? T.dayNumSel : T.dayNum).copyWith(color: sel ? c.dayOnText : (accent ? c.link : c.text))))),
-                    const SizedBox(height: 1),
-                    SizedBox(
-                      height: 4,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (var n = 0; n < kinds.length; n++)
-                            Padding(
-                              padding: EdgeInsets.only(left: n == 0 ? 0 : 3),
-                              child: Container(width: 4, height: 4, decoration: BoxDecoration(shape: BoxShape.circle, color: sel && c.daySolid ? null : (c.kindTone(kinds[n])?.$1 ?? c.axis), border: sel && c.daySolid ? Border.all(color: c.dayOnText, width: 1) : null)),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+    final sel = glow > 0.5;
+    return Tap(
+      label: '${dayShort[isoDay(day)]}, ${day.day}',
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Container(
+            padding: const EdgeInsets.only(top: 2, bottom: 3),
+            decoration: BoxDecoration(borderRadius: rounded(10), border: Border.all(color: today ? c.link.withValues(alpha: 1 - glow) : Colors.transparent)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(dayShort[isoDay(day)], maxLines: 1, softWrap: false, style: T.dayName.copyWith(color: Color.lerp(today ? c.link : c.muted, c.dayOnText, glow))),
+                SizedBox(height: scaled(context, 24), child: Center(child: Text('${day.day}', maxLines: 1, softWrap: false, style: (sel ? T.dayNumSel : T.dayNum).copyWith(color: Color.lerp(today ? c.link : c.text, c.dayOnText, glow))))),
+                const SizedBox(height: 1),
+                DayDots(kinds: kinds, solid: sel && c.daySolid),
+              ],
             ),
           ),
-        );
-      },
+        ),
+      ),
+    );
+  }
+}
+
+class DayDots extends StatelessWidget {
+  const DayDots({super.key, required this.kinds, required this.solid, this.size = 4});
+  final List<String> kinds;
+  final bool solid;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    return SizedBox(
+      height: size,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var n = 0; n < kinds.length; n++)
+            Padding(
+              padding: EdgeInsets.only(left: n == 0 ? 0 : 3),
+              child: Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: solid ? null : (c.kindTone(kinds[n])?.$1 ?? c.axis), border: solid ? Border.all(color: c.dayOnText, width: 1) : null),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

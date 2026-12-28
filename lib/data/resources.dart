@@ -34,6 +34,11 @@ class Resource<T> extends ValueNotifier<ResourceState<T>> {
   final String key;
   Future<void>? _running;
 
+  Future<void> reload() async {
+    final data = await _hub._local(spec, key) ?? await _hub._fromPackages(spec);
+    if (data != null) value = ResourceState(data: data, offline: value.offline);
+  }
+
   Future<void> refresh() => _running ??= Future<void>.microtask(() => _hub._run(this)).whenComplete(() => _running = null);
 }
 
@@ -41,8 +46,16 @@ class ResourceHub {
   ResourceHub({required this.api, required this.records, required this.seed});
   final ApiClient api;
   final Records records;
-  final SeedStore seed;
+  SeedStore seed;
   final Map<String, Resource<Object?>> _resources = {};
+
+  Future<void> replaceSeed(SeedStore next) async {
+    await records.removePrefix('public:');
+    seed = next;
+    for (final r in [..._resources.values]) {
+      await r.reload();
+    }
+  }
 
   String keyOf(ResourceSpec<Object?> spec) => 'public:${spec.path}';
 

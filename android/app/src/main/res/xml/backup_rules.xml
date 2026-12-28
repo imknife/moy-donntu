@@ -3,5 +3,6 @@
     <exclude domain="sharedpref" path="FlutterSecureStorage.xml"/>
     <exclude domain="sharedpref" path="FlutterSecureStorage"/>
     <exclude domain="sharedpref" path="DonntuSchedule.xml"/>
+    <exclude domain="sharedpref" path="DonntuAce.xml"/>
     <exclude domain="file" path="cache"/>
 </full-backup-content>
