@@ -46,10 +46,4 @@ String payPurpose({required bool dorm, String name = '', String group = '', Stri
 
 const dormOffice = '+7 (856) 301-03-63';
 
-const dorms = <({int number, String address, String phone})>[
-  (number: 5, address: 'ул. Челюскинцев, 186а', phone: '+7 (856) 338-48-11'),
-  (number: 8, address: 'пр. Б. Хмельницкого, 100', phone: '+7 (856) 338-00-90'),
-  (number: 9, address: 'ул. Челюскинцев, 184а', phone: '+7 (856) 338-46-48'),
-];
-
 String phoneLink(String phone) => 'tel:${phone.replaceAll(RegExp(r'[^0-9+]'), '')}';

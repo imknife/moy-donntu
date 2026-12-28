@@ -1,4 +1,5 @@
 import 'attendance.dart';
+import 'campus_places.dart';
 import 'exam_topics.dart';
 import 'schedule.dart';
 import 'session_result.dart';
@@ -6,7 +7,7 @@ import 'study_log.dart';
 import 'time_utils.dart';
 
 class SemesterRecap {
-  const SemesterRecap({required this.pairs, required this.minutes, required this.days, required this.subject, required this.subjectPairs, required this.busiest, required this.busiestPairs, required this.early, required this.windows, required this.teacher, required this.teacherPairs, required this.room, required this.roomPairs, required this.missed, required this.attended, required this.tickets, required this.studied, required this.average, required this.credits});
+  const SemesterRecap({required this.pairs, required this.minutes, required this.days, required this.subject, required this.subjectPairs, required this.busiest, required this.busiestPairs, required this.early, required this.walked, required this.teacher, required this.teacherPairs, required this.room, required this.roomPairs, required this.missed, required this.attended, required this.tickets, required this.studied, required this.average, required this.credits});
   final int pairs;
   final int minutes;
   final int days;
@@ -15,7 +16,7 @@ class SemesterRecap {
   final DateTime? busiest;
   final int busiestPairs;
   final int early;
-  final int windows;
+  final int walked;
   final String teacher;
   final int teacherPairs;
   final String room;
@@ -59,12 +60,12 @@ SemesterRecap semesterRecap({required List<DayLesson> Function(DateTime day) ite
     }
   }
   DateTime? busiest;
-  var busiestPairs = 0, early = 0, windows = 0;
+  var busiestPairs = 0, early = 0, walked = 0;
   for (final e in byDay.entries) {
     final nums = {for (final it in e.value) it.num}.toList()..sort();
     if (nums.length > busiestPairs) (busiest, busiestPairs) = (e.key, nums.length);
     if (e.value.any((it) => it.bell.startMinutes <= 8 * 60 + 15)) early++;
-    windows += nums.last - nums.first + 1 - nums.length;
+    walked += walkedMeters(e.value);
   }
   final from = semesterStart ?? '';
   final own = [for (final m in marks) if (m.date.compareTo(from) >= 0) m];
@@ -81,7 +82,7 @@ SemesterRecap semesterRecap({required List<DayLesson> Function(DateTime day) ite
     busiest: busiest,
     busiestPairs: busiestPairs,
     early: early,
-    windows: windows,
+    walked: walked,
     teacher: teacher,
     teacherPairs: teacherPairs,
     room: room,

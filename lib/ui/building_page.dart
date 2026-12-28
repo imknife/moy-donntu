@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import '../data/specs.dart';
@@ -7,14 +5,12 @@ import '../domain/campus_places.dart';
 import '../domain/directory.dart';
 import '../domain/time_utils.dart';
 import 'common.dart';
-import 'derived.dart';
+import 'floor_plan.dart';
 import 'flow_page.dart';
-import 'icons.dart';
 import 'not_found.dart';
 import 'scope.dart';
 import 'sheet.dart';
 import 'theme.dart';
-import 'type_settings.dart';
 
 class BuildingPage extends StatefulWidget {
   const BuildingPage({super.key, required this.id});
@@ -64,12 +60,12 @@ class _BuildingPageState extends State<BuildingPage> {
               padding: const EdgeInsets.fromLTRB(20, 10, 8, 4),
               child: Row(children: [
                 Expanded(child: Text(floorTitle(floor), style: T.heading.copyWith(color: c.text))),
-                if (floor != null) _plan(context, floor),
+                if (floor != null) FloorPlanButton(building: widget.id, floor: floor),
               ]),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-              child: Wrap(spacing: 6, runSpacing: 6, children: [for (final r in list) _cell(context, r, free.containsKey(r))]),
+              child: Wrap(spacing: 6, runSpacing: 6, children: [for (final r in list) RoomCell(room: r, free: free.containsKey(r), until: free[r], onTap: () => _room(r))]),
             ),
           ],
           if (officesOf(widget.id).isNotEmpty && _filter == _all) ...[
@@ -79,85 +75,6 @@ class _BuildingPageState extends State<BuildingPage> {
           ],
         ]);
       },
-    );
-  }
-
-  Widget _plan(BuildContext context, int floor) {
-    final c = context.pal;
-    final key = CampusNotes.planKey(widget.id, floor);
-    final path = context.app.store.campus.value.plans[key];
-    return Tap(
-      label: path == null ? 'Добавить фото плана: $floor этаж' : 'План: $floor этаж',
-      onTap: () => path == null ? _addPlan(key) : _showPlan(key, path, floor),
-      child: Container(
-        height: 44,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          AppIcon(path == null ? 'camera' : 'campus', size: 18, color: c.link),
-          const SizedBox(width: 6),
-          Text('План'.cased, style: T.captionSemi.copyWith(color: c.link)),
-        ]),
-      ),
-    );
-  }
-
-  Future<void> _addPlan(String key) async {
-    final picked = await showChoiceSheet(context, title: 'План этажа', options: const ['Сфотографировать', 'Выбрать из галереи'], selected: -1);
-    if (picked == null || !mounted) return;
-    final app = context.app;
-    String? path;
-    try {
-      path = await app.files.photo(camera: picked == 0, keep: app.store.photoPaths);
-    } catch (_) {
-      if (mounted) showToast(context, 'Не удалось открыть ${picked == 0 ? 'камеру' : 'фото'}');
-      return;
-    }
-    if (path != null) app.store.setCampus(app.store.campus.value.withPlan(key, path));
-  }
-
-  Future<void> _showPlan(String key, String path, int floor) => showAppSheet<void>(
-        context,
-        title: '${buildingName(widget.id)}, ${floorTitle(floor).toLowerCase()}',
-        tall: true,
-        scrollable: false,
-        builder: (ctx) => Column(children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: rounded(16),
-              child: InteractiveViewer(maxScale: 8, child: SizedBox.expand(child: Image.file(File(path), fit: BoxFit.contain, cacheWidth: 2200, errorBuilder: (_, _, _) => Center(child: Text('Фото не найдено', style: T.body.copyWith(color: ctx.pal.muted)))))),
-            ),
-          ),
-          const VGap(10),
-          PrimaryButton(
-            label: 'Удалить фото',
-            secondary: true,
-            onTap: () async {
-              final app = context.app;
-              if (!await confirm(ctx, title: 'Удалить фото?')) return;
-              app.store.setCampus(app.store.campus.value.withPlan(key, null));
-              if (ctx.mounted) Navigator.of(ctx).pop();
-              await app.files.delete(path);
-            },
-          ),
-        ]),
-      );
-
-  Widget _cell(BuildContext context, String room, bool free) {
-    final c = context.pal;
-    final group = roomGroup(room);
-    final icon = switch (group) { RoomGroup.computer => 'computer', RoomGroup.lab => 'lab', RoomGroup.office => 'teacher', RoomGroup.study => null };
-    return Tap(
-      label: '$room, ${roomNote(room)}${free ? ', свободна' : ''}',
-      onTap: () => _room(room),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 44, minWidth: 64),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(color: free ? c.tint : c.background, borderRadius: rounded(10)),
-        child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-          if (icon != null) ...[AppIcon(icon, size: 14, color: free ? c.link : c.muted), const SizedBox(width: 5)],
-          Text(room.substring(room.indexOf('.') + 1), style: T.subject.copyWith(color: free ? c.link : c.text)),
-        ]),
-      ),
     );
   }
 

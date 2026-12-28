@@ -1,3 +1,4 @@
+import 'campus_places.dart';
 import 'ace.dart';
 import 'attendance.dart';
 import 'badges.dart';
@@ -33,7 +34,7 @@ class YearRecap {
     this.teacher = (name: '', count: 0),
     this.room = (name: '', count: 0),
     this.early = 0,
-    this.windows = 0,
+    this.walked = 0,
     this.visits = 0,
     this.streak = 0,
     this.notes = 0,
@@ -55,7 +56,7 @@ class YearRecap {
   final Counted teacher;
   final Counted room;
   final int early;
-  final int windows;
+  final int walked;
   final int visits;
   final int streak;
   final int notes;
@@ -91,7 +92,7 @@ class YearRecap {
       teacher: pair(j['teacher']),
       room: pair(j['room']),
       early: n('early'),
-      windows: n('windows'),
+      walked: n('walked'),
       visits: n('visits'),
       streak: n('streak'),
       notes: n('notes'),
@@ -116,7 +117,7 @@ class YearRecap {
         'teacher': [teacher.name, teacher.count],
         'room': [room.name, room.count],
         'early': early,
-        'windows': windows,
+        'walked': walked,
         'visits': visits,
         'streak': streak,
         'notes': notes,
@@ -171,13 +172,13 @@ YearRecap yearRecap({
     }
   }
   DateTime? busiest;
-  var busiestPairs = 0, peaks = 0, early = 0, windows = 0;
+  var busiestPairs = 0, peaks = 0, early = 0, walked = 0;
   for (final e in byDay.entries) {
     final nums = {for (final it in e.value) it.num}.toList()..sort();
     if (nums.length > busiestPairs) (busiest, busiestPairs, peaks) = (e.key, nums.length, 0);
     if (nums.length == busiestPairs) peaks++;
     if (e.value.any((it) => it.bell.startMinutes <= 8 * 60 + 15)) early++;
-    windows += nums.last - nums.first + 1 - nums.length;
+    walked += walkedMeters(e.value);
   }
   return YearRecap(
     year: year,
@@ -193,7 +194,7 @@ YearRecap yearRecap({
     teacher: _first(teachers),
     room: _first(rooms),
     early: early,
-    windows: windows,
+    walked: walked,
     visits: year == firstRecapYear ? visits.total : 0,
     streak: year == firstRecapYear ? visits.best : 0,
     notes: notes.where((n) => inYear(n.updatedAt.split('T').first)).length,
@@ -273,7 +274,7 @@ YearType yearType(YearRecap r) {
     (r.streak / 21, YearType('Железная привычка', '${r.streak} ${plural(r.streak, 'день', 'дня', 'дней')} подряд. Лисёнок сверяет по тебе часы.', 'comet')),
     (r.early >= 10 ? share / 0.6 : 0, YearType('Жаворонок', '${r.early} ${plural(r.early, 'раз', 'раза', 'раз')} к первой паре. Петухи берут уроки.', 'sun')),
     (r.busiestPairs / 5.5, YearType('Марафонец', '${pluralLessons(r.busiestPairs)} за день. Олимпийский комитет заинтересован.', 'flame')),
-    (r.windows / 45, YearType('Хранитель окон', '${r.windows} ${plural(r.windows, 'окно', 'окна', 'окон')} между парами. Проветрено отлично.', 'cocoa')),
+    (r.walked / 60000, YearType('Кругосветник', '${kilometers(r.walked)} между корпусами. Кроссовки просят отпуск.', 'compass')),
   ];
   var best = options.first;
   for (final o in options) {

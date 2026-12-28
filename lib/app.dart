@@ -94,12 +94,14 @@ class _AppState extends State<App> with WidgetsBindingObserver {
         final motion = !MediaQuery.disableAnimationsOf(context);
         MotionPolicy.enabled = motion;
         Corners.scale = pal.corner;
-        SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
+        final bars = SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
+          statusBarBrightness: dark ? Brightness.dark : Brightness.light,
           statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+          systemStatusBarContrastEnforced: false,
           systemNavigationBarColor: pal.background,
           systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
-        ));
+        );
         return AppScope(
           controller: _c,
           child: PalScope(
@@ -121,7 +123,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
                 builder: (context, child) {
                   final mq = MediaQuery.of(context);
                   final scaler = prefs.largeText ? TextScaler.linear(mq.textScaler.scale(1) * 1.18) : mq.textScaler;
-                  return MediaQuery(data: mq.copyWith(textScaler: scaler), child: child!);
+                  return AnnotatedRegion<SystemUiOverlayStyle>(value: bars, child: MediaQuery(data: mq.copyWith(textScaler: scaler), child: child!));
                 },
                 onGenerateRoute: (settings) => generateAppRoute(settings, _c),
                 home: ValueListenableBuilder(

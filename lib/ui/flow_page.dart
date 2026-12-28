@@ -78,7 +78,8 @@ class FlowRule extends StatelessWidget {
 }
 
 class FlowLine extends StatelessWidget {
-  const FlowLine({super.key, required this.title, this.icon, this.lead, this.detail = '', this.onTap, this.chevron = true});
+  const FlowLine({super.key, required this.title, this.icon, this.lead, this.detail = '', this.end = '', this.onTap, this.chevron = true});
+  final String end;
   final String title;
   final String? icon;
   final Widget? lead;
@@ -101,11 +102,12 @@ class FlowLine extends StatelessWidget {
               if (detail.isNotEmpty) Text(detail, style: T.caption.copyWith(color: c.muted)),
             ]),
           ),
+          if (end.isNotEmpty) ...[const SizedBox(width: 12), Text(end, style: T.subject.copyWith(color: c.link, fontWeight: FontWeight.w600))],
           if (onTap != null && chevron) ...[const SizedBox(width: 8), AppIcon('chevron', size: 16, color: c.muted)],
         ]),
       ),
     );
-    return onTap == null ? row : Tap(label: detail.isEmpty ? title : '$title, $detail', onTap: onTap!, child: row);
+    return onTap == null ? row : Tap(label: [title, if (detail.isNotEmpty) detail, if (end.isNotEmpty) end].join(', '), onTap: onTap!, child: row);
   }
 }
 
@@ -260,6 +262,115 @@ class _StepLine extends StatelessWidget {
           ),
         ),
       ]),
+    );
+  }
+}
+
+class LeadMark extends StatelessWidget {
+  const LeadMark(this.text, {super.key, this.note = ''});
+  final String text;
+  final String note;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    return Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: c.tint, borderRadius: rounded(10)),
+      child: FittedBox(
+        child: Column(children: [
+          Text(text, style: T.heading.copyWith(color: c.link, height: note.isEmpty ? null : 1.1)),
+          if (note.isNotEmpty) Text(note, style: T.micro.copyWith(color: c.link, fontSize: 10, height: 1.1)),
+        ]),
+      ),
+    );
+  }
+}
+
+class FlowFact extends StatelessWidget {
+  const FlowFact(this.label, this.value, {super.key, this.share});
+  final String label;
+  final String value;
+  final double? share;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _side, vertical: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text(label, style: T.subject.copyWith(color: c.text))),
+          const SizedBox(width: 12),
+          ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.42), child: Text(value, textAlign: TextAlign.end, style: T.captionSemi.copyWith(color: c.link, height: 20 / 13))),
+        ]),
+        if (share != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: ClipRRect(borderRadius: BorderRadius.circular(2), child: LinearProgressIndicator(value: share, minHeight: 4, color: c.link, backgroundColor: c.track)),
+          ),
+      ]),
+    );
+  }
+}
+
+class FlowDot extends StatelessWidget {
+  const FlowDot(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _side, vertical: 7),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(padding: const EdgeInsets.only(top: 3), child: AppIcon('close', size: 16, color: c.danger)),
+        const SizedBox(width: 12),
+        Expanded(child: Text(text, style: T.subject.copyWith(color: c.text))),
+      ]),
+    );
+  }
+}
+
+class FlowNote extends StatelessWidget {
+  const FlowNote(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(_side, 8, _side, 2), child: Text(text, style: T.captionSemi.copyWith(color: context.pal.muted)));
+}
+
+class FlowCheck extends StatelessWidget {
+  const FlowCheck({super.key, required this.title, required this.done, required this.onTap});
+  final String title;
+  final bool done;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    return Semantics(
+      checked: done,
+      child: Tap(
+        label: title,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: _side, vertical: 11),
+          child: Row(children: [
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: done ? c.link : null, border: done ? null : Border.all(color: c.muted, width: 1.5)),
+              child: done ? AppIcon('check', size: 16, color: c.onLink) : null,
+            ),
+            const SizedBox(width: 14),
+            Expanded(child: Text(title, style: T.subject.copyWith(color: c.text))),
+          ]),
+        ),
+      ),
     );
   }
 }

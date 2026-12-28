@@ -7,6 +7,7 @@ import 'derived.dart';
 import 'icons.dart';
 import 'lesson_page.dart';
 import 'scope.dart';
+import 'season_sky.dart';
 import 'settings_group.dart';
 import 'theme.dart';
 import 'update_ui.dart';
@@ -21,7 +22,7 @@ class ProfileTab extends StatelessWidget {
     final app = context.app;
     final c = context.pal;
     return GroupedBackground(
-      child: SafeArea(
+      child: SeasonTab(tab: app.tab, index: 3, child: SafeArea(
         bottom: false,
         child: ListenableBuilder(
           listenable: Listenable.merge([app.store.prefs, app.store.selection, app.session, app.auth.feed, app.updates]),
@@ -37,6 +38,7 @@ class ProfileTab extends StatelessWidget {
             return ListView(
               padding: EdgeInsets.fromLTRB(groupedSide, 0, groupedSide, 16 + MediaQuery.paddingOf(context).bottom),
               children: [
+                SizedBox(height: garlandSpace(context)),
                 const ScreenTitle('Профиль', horizontal: 0),
                 if (update.pending && update.info != null)
                   SettingsGroup(top: 4, children: [
@@ -96,7 +98,7 @@ class ProfileTab extends StatelessWidget {
             );
           },
         ),
-      ),
+      )),
     );
   }
 }

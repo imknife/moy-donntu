@@ -11,7 +11,7 @@ LAT, LON = 48.0141, 37.7999
 KY = 111320.0
 KX = KY * math.cos(math.radians(48.0))
 CAMPUS = {108887643: '1', 108887597: '2', 108887620: '4', 108887611: '5', 240089836: '8', 108887668: '9', 114853918: '11'}
-EXTRA = {108887664: 'Спортзал', 114853907: 'Манеж', 222759045: 'Бассейн', 114853914: 'Общежитие'}
+EXTRA = {108887664: 'Легкоатлетический манеж', 114853907: 'Манеж', 114853914: 'Общежитие 2'}
 WIDTH = {'primary': 15, 'primary_link': 8, 'secondary': 12, 'tertiary': 10, 'residential': 7, 'unclassified': 6, 'service': 4, 'footway': 2, 'steps': 2, 'cycleway': 2}
 
 
@@ -34,7 +34,7 @@ def rows(name):
 
 
 green, blocks, roads, names = [], [], [], {}
-campus, extra = {}, []
+campus, extra, heights, floors = {}, [], [], {}
 seen = set()
 for file in ('osm/a.json', 'dn/mid.json'):
     for e in json.loads((source / file).read_text(encoding='utf-8'))['elements']:
@@ -42,13 +42,16 @@ for file in ('osm/a.json', 'dn/mid.json'):
             continue
         seen.add(e['id'])
         t = e['tags']
+        levels = int(re.match(r'\d+', t.get('building:levels', '0'))[0])
         g = e.get('geometry') or next(m['geometry'] for m in e['members'] if m['role'] == 'outer')
         if e['id'] in CAMPUS:
             campus[CAMPUS[e['id']]] = line(g)
+            floors[CAMPUS[e['id']]] = levels
         elif e['id'] in EXTRA:
-            extra.append((EXTRA[e['id']], line(g)))
+            extra.append((EXTRA[e['id']], levels, line(g)))
         elif 'building' in t:
             blocks.append(line(g))
+            heights.append(levels)
         elif t.get('highway') in WIDTH:
             roads.append((WIDTH[t['highway']], line(g)))
             name = t.get('name:ru') or t.get('name')
@@ -144,8 +147,9 @@ def text(value):
 
 
 out = ['const mapCampus = <String, String>{', *[f'  {text(k)}: {text(campus[k])},' for k in sorted(campus, key=int)], '};', '',
-       'const mapExtra = <(String, String)>[', *[f'  ({text(a)}, {text(b)}),' for a, b in extra], '];', '',
-       f'const mapBlocks = {text(";".join(blocks))};', '', f'const mapGreen = {text(";".join(green))};', '',
+       'const mapFloors = <String, int>{', *[f'  {text(k)}: {floors[k]},' for k in sorted(floors, key=int) if floors[k]], '};', '',
+       'const mapExtra = <(String, int, String)>[', *[f'  ({text(a)}, {n}, {text(b)}),' for a, n, b in extra], '];', '',
+       f'const mapBlocks = {text(";".join(blocks))};', '', f'const mapHeights = {text(" ".join(map(str, heights)))};', '', f'const mapGreen = {text(";".join(green))};', '',
        'const mapRoads = <(int, String)>[', *[f'  ({w}, {text(";".join(l for v, l in roads if v == w))}),' for w in sorted({w for w, _ in roads})], '];', '',
        'const mapStreets = <(String, int, int, int)>[', *[f'  ({text(n)}, {x}, {y}, {a}),' for n, x, y, a in labels], '];', '']
 (target / 'campus_map_data.dart').write_text('\n'.join(out), encoding='utf-8', newline='\n')

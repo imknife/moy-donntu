@@ -11,6 +11,7 @@ import 'derived.dart';
 import 'icons.dart';
 import 'motion.dart';
 import 'lesson_card.dart';
+import 'money_pages.dart';
 import 'own_lessons_page.dart';
 import 'scope.dart';
 import 'session_page.dart' show SheetField;
@@ -191,6 +192,7 @@ class _ResultsPageState extends State<ResultsPage> {
                   if (totals.credits > 0 && !totals.guessing) _Figure(label: 'Зачёты', value: '${totals.creditsPassed} из ${totals.credits}'),
                 ]),
               ),
+              if (stipendOf(totals) case final sum?) SettingsGroup(top: 12, children: [SettingsRow(icon: 'wallet', title: 'Стипендия на бюджете', detail: stipendLabel(sum), onTap: () => context.open('stipend'))]),
               if (past.isNotEmpty) ...[
                 const SectionLabel('Сдано'),
                 SettingsGroup(top: 0, children: [for (final r in past) _ResultLine(row: r, onTap: () => _pick(r))]),

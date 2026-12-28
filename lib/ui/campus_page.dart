@@ -1,15 +1,21 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
 import '../data/specs.dart';
 import '../domain/campus.dart';
 import '../domain/campus_map.dart';
 import '../domain/campus_places.dart';
 import '../domain/campus_route.dart';
+import '../domain/directory.dart';
 import '../domain/schedule.dart';
 import '../domain/time_utils.dart';
 import 'campus_map.dart';
 import 'common.dart';
 import 'derived.dart';
+import 'floor_plan.dart';
 import 'flow_page.dart';
 import 'icons.dart';
 import 'motion.dart';
@@ -67,6 +73,8 @@ class _CampusPageState extends State<CampusPage> {
   late Spot? _from = Spot.parse(widget.from);
   late Spot? _to = Spot.parse(widget.to);
   late Spot? _picked = _to != null ? null : Spot.parse(widget.building);
+  late int? _floor = _floorFor(_to ?? _picked);
+  String? _pinning;
   _Side? _side;
   bool _searching = false;
 
@@ -105,10 +113,13 @@ class _CampusPageState extends State<CampusPage> {
     });
   }
 
+  static int? _floorFor(Spot? spot) => spot?.room == null || !campusShapes.containsKey(spot!.building) ? null : floorOf(spot.room!);
+
   void _choose(Spot spot) {
     final side = _side;
     _closeSearch();
     setState(() {
+      _pinning = null;
       switch (side) {
         case _Side.from:
           _from = spot;
@@ -119,6 +130,7 @@ class _CampusPageState extends State<CampusPage> {
           _to = null;
           _picked = spot;
       }
+      _floor = _floorFor(_to ?? _picked);
     });
     _rest();
   }
@@ -128,6 +140,8 @@ class _CampusPageState extends State<CampusPage> {
       _from = from;
       _to = to;
       _picked = null;
+      _pinning = null;
+      _floor = _floorFor(to);
     });
     _rest();
   }
@@ -138,6 +152,8 @@ class _CampusPageState extends State<CampusPage> {
       _to = null;
       _picked = null;
       _side = null;
+      _pinning = null;
+      _floor = null;
     });
     _rest();
   }
@@ -145,6 +161,45 @@ class _CampusPageState extends State<CampusPage> {
   void _rest() {
     if (!_sheet.isAttached) return;
     _sheet.animateTo(_height, duration: context.motionEnabled ? Motion.page : const Duration(milliseconds: 1), curve: Motion.enter);
+  }
+
+  void _level(int? floor) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _floor = floor;
+      _pinning = null;
+      if (_picked?.room != null && floorOf(_picked!.room!) != floor) _picked = Spot(_picked!.building);
+    });
+  }
+
+  bool _onPlate(Offset at, double reach) {
+    final building = _to?.building ?? _picked!.building;
+    final store = context.app.store;
+    final spot = _pinning;
+    if (spot != null) {
+      if (!inside(at, campusShapes[building]!)) return true;
+      HapticFeedback.mediumImpact();
+      store.setCampus(store.campus.value.withPin(spot, at));
+      setState(() => _pinning = null);
+      return true;
+    }
+    if (_to != null) return false;
+    String? best;
+    var near = reach;
+    for (final e in store.campus.value.pinsOf(building, _floor!).entries) {
+      final d = (e.value - at).distance;
+      if (d < near) (best, near) = (e.key, d);
+    }
+    if (best == null) return inside(at, campusShapes[building]!);
+    _choose(Spot(building, room: best));
+    return true;
+  }
+
+  Map<String, int?> _freeNow(BuildContext context, {String? building}) {
+    final app = context.app;
+    final now = app.clock.value;
+    final found = app.hub.watch(freeRoomsSpec(ymd(now.today), now.minute, building: building == null ? null : int.parse(building))).value.data?.free ?? const <FreeRoom>[];
+    return found.any((r) => r.freeUntil != null) ? {for (final r in found) r.label: r.freeUntil} : const {};
   }
 
   void _pickSide(_Side side) {
@@ -161,10 +216,15 @@ class _CampusPageState extends State<CampusPage> {
   Widget build(BuildContext context) {
     final c = context.pal;
     final safe = MediaQuery.paddingOf(context);
+    final app = context.app;
+    final open = _to ?? _picked;
+    final now = app.clock.value;
+    final found = app.hub.watch(freeRoomsSpec(ymd(now.today), now.minute));
     return PopScope(
-      canPop: !_searching && !_routing && _picked == null,
+      canPop: _pinning == null && !_searching && !_routing && _picked == null,
       onPopInvokedWithResult: (done, _) {
         if (done) return;
+        if (_pinning != null) return setState(() => _pinning = null);
         _searching ? _closeSearch() : _clear();
       },
       child: Scaffold(
@@ -174,7 +234,9 @@ class _CampusPageState extends State<CampusPage> {
           final bottom = box.maxHeight * _height;
           return Stack(children: [
             Positioned.fill(
-              child: CampusMap(
+              child: ListenableBuilder(
+                listenable: Listenable.merge([app.store.campus, found]),
+                builder: (context, _) => CampusMap(
                 key: _map,
                 camera: _camera,
                 selected: _picked?.building,
@@ -186,13 +248,16 @@ class _CampusPageState extends State<CampusPage> {
                   if (_from == null && _to != null && _to!.building != id) return _route(Spot(id), _to);
                   _choose(Spot(id));
                 },
-              ),
+                floor: _floor,
+                onPlate: _onPlate,
+                pins: open == null || _floor == null ? const [] : _pins(context, open, _floor!),
+              )),
             ),
             Positioned(left: 18, top: safe.top + 66, child: IgnorePointer(child: Text('© OpenStreetMap', style: T.micro.copyWith(color: c.muted)))),
             Positioned(
               right: 12,
               top: safe.top + 72,
-              child: _MapButtons(onPlus: () => _map.currentState?.zoom(1.8), onMinus: () => _map.currentState?.zoom(1 / 1.8), onFit: () => _map.currentState?.focus()),
+              child: _MapButtons(camera: _camera, map: _map),
             ),
             DraggableScrollableSheet(
               controller: _sheet,
@@ -210,7 +275,7 @@ class _CampusPageState extends State<CampusPage> {
                 child: ClipRRect(
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
                   child: ListenableBuilder(
-                    listenable: Listenable.merge([context.app.model, context.app.clock]),
+                    listenable: Listenable.merge([app.model, app.clock, app.store.campus, found]),
                     builder: (context, _) => ListView(
                       controller: scroll,
                       padding: EdgeInsets.only(top: 8, bottom: safe.bottom + 20),
@@ -224,11 +289,32 @@ class _CampusPageState extends State<CampusPage> {
                 ),
               ),
             ),
+            if (_pinning != null) Positioned(left: 12, right: 12, top: safe.top + 8, child: _pinBar(context)),
             if (_searching) Positioned.fill(child: ColoredBox(color: c.background, child: Padding(padding: EdgeInsets.only(top: safe.top + 68, bottom: MediaQuery.viewInsetsOf(context).bottom), child: _results(context)))),
-            Positioned(left: 12, right: 12, top: safe.top + 8, child: _bar(context)),
+            if (_pinning == null) Positioned(left: 12, right: 12, top: safe.top + 8, child: _bar(context)),
           ]);
         }),
       ),
+    );
+  }
+
+  List<RoomPin> _pins(BuildContext context, Spot open, int floor) {
+    final free = _freeNow(context);
+    return [
+      for (final e in context.app.store.campus.value.pinsOf(open.building, floor).entries) RoomPin(e.key, e.value, free: free.containsKey(e.key), picked: e.key == open.room),
+    ];
+  }
+
+  Widget _pinBar(BuildContext context) {
+    final c = context.pal;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.only(left: 20),
+      decoration: BoxDecoration(color: c.link, borderRadius: BorderRadius.circular(26)),
+      child: Row(children: [
+        Expanded(child: Text('Нажмите, где находится $_pinning', style: T.subject.copyWith(color: c.onLink))),
+        Tap(label: 'Отмена', onTap: () => setState(() => _pinning = null), child: SizedBox(width: 52, height: 52, child: Center(child: AppIcon('close', size: 20, color: c.onLink)))),
+      ]),
     );
   }
 
@@ -288,8 +374,22 @@ class _CampusPageState extends State<CampusPage> {
   }
 
   List<Widget> _homeSheet(BuildContext context) {
+    final c = context.pal;
     final walk = nextWalk(context);
     final moves = walk == null ? const <Transfer>[] : transfersOf(walk.day);
+    final here = walk != null && walk.today ? (walk.from ?? walk.to).building : null;
+    int far(String room) {
+      final id = room.split('.').first;
+      return here == null || here == id ? 0 : campusPathWalk(here, id)?.minutes ?? 99;
+    }
+
+    final free = _freeNow(context).entries.where((e) => anyBuilding(e.key.split('.').first) != null).toList()
+      ..sort((a, b) {
+        final near = far(a.key).compareTo(far(b.key));
+        if (near != 0) return near;
+        final long = (b.value ?? 9999).compareTo(a.value ?? 9999);
+        return long != 0 ? long : compareRooms(a.key, b.key);
+      });
     return [
       if (walk != null)
         NextStrip(
@@ -308,21 +408,35 @@ class _CampusPageState extends State<CampusPage> {
             onTap: () => _route(m.from, m.to),
           ),
       ],
+      if (free.isNotEmpty) ...[
+        FlowHead('Свободно сейчас', value: '${free.length}'),
+        for (final e in free.take(4))
+          FlowLine(
+            lead: floorOf(e.key) == null ? null : LeadMark('${floorOf(e.key)}', note: 'этаж'),
+            icon: floorOf(e.key) == null ? 'room' : null,
+            title: e.key,
+            detail: [buildingName(e.key.split('.').first), e.value == null ? 'до конца дня' : 'до ${minutesToTime(e.value!)}'].join(', '),
+            onTap: () => _choose(Spot(e.key.split('.').first, room: e.key)),
+          ),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: PrimaryButton(label: 'Все свободные', secondary: true, onTap: () => context.open('rooms'))),
+      ],
       const FlowHead('Корпуса'),
       for (final b in allBuildings)
         FlowLine(
-          lead: _Mark(b.id),
+          lead: LeadMark(b.id),
           title: b.address ?? '',
-          detail: _roomCount(b.id),
+          detail: [_roomCount(b.id), if (campusFloors[b.id] case final n?) '$n ${plural(n, 'этаж', 'этажа', 'этажей')}'].join(', '),
           onTap: () => _choose(Spot(b.id)),
         ),
       const FlowRule(),
       const FlowHead('Рядом'),
       FlowLine(icon: 'food', title: 'Столовая и буфеты', onTap: () => context.open('food')),
       FlowLine(icon: 'knowledge', title: 'Библиотека', detail: 'Корпус 2, 1 этаж', onTap: () => _choose(const Spot('2', room: '2.134'))),
-      FlowLine(icon: 'room', title: 'Свободные аудитории', onTap: () => context.open('rooms')),
+      if (free.isEmpty) FlowLine(icon: 'room', title: 'Свободные аудитории', onTap: () => context.open('rooms')),
+      FlowLine(icon: 'bed', title: 'Общежития', detail: 'Адреса, цена, правила', onTap: () => context.open('dorms')),
       for (final (name, shape) in extraShapes)
-        if (name != 'Общежитие') FlowLine(icon: 'pin', title: name, chevron: false, onTap: () => _map.currentState?.fit(boundsOf(shape).inflate(60))),
+        if (!name.startsWith('Общежитие')) FlowLine(icon: 'pin', title: name, chevron: false, onTap: () => _map.currentState?.fit(boundsOf(shape).inflate(60))),
+      Padding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 0), child: Text('Здания и дороги: © OpenStreetMap', style: T.micro.copyWith(color: c.muted))),
     ];
   }
 
@@ -355,7 +469,7 @@ class _CampusPageState extends State<CampusPage> {
               if (room != null && here.isEmpty) Text(roomNote(room), style: T.body.copyWith(color: c.text)),
             ]),
           ),
-          Tap(label: 'Закрыть', onTap: _clear, child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon('close', size: 20, color: c.muted)))),
+          Semantics(container: true, child: Tap(label: 'Закрыть', onTap: _clear, child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon('close', size: 20, color: c.muted))))),
         ]),
       ),
       Padding(
@@ -371,19 +485,81 @@ class _CampusPageState extends State<CampusPage> {
           Expanded(child: room == null ? PrimaryButton(label: 'Кабинеты', secondary: true, onTap: () => context.open('building', {'id': spot.building})) : PrimaryButton(label: 'Занятость', secondary: true, onTap: () => context.open('room', {'room': room}))),
         ]),
       ),
+      const SizedBox(height: 10),
+      if (room == null || _floor != null) ..._levels(context, spot),
       const SizedBox(height: 8),
-      for (final o in here)
-        FlowLine(
-          icon: o.kind == OfficeKind.chair ? 'teacher' : 'info',
-          title: o.title,
-          detail: o.rooms.join(', '),
-          chevron: false,
-          onTap: room == null ? () => _choose(Spot(o.building, room: o.rooms.first)) : null,
-        ),
-      for (final f in foodPlaces)
-        if (room == null && f.building == spot.building) FlowLine(icon: 'food', title: f.title, onTap: () => context.open('food')),
+      if (_floor == null || room != null) ...[
+        for (final o in here)
+          FlowLine(
+            icon: o.kind == OfficeKind.chair ? 'teacher' : 'info',
+            title: o.title,
+            detail: o.rooms.join(', '),
+            chevron: false,
+            onTap: room == null ? () => _choose(Spot(o.building, room: o.rooms.first)) : null,
+          ),
+        for (final f in foodPlaces)
+          if (room == null && f.building == spot.building) FlowLine(icon: 'food', title: f.title, onTap: () => context.open('food')),
+      ],
       if (room != null) FlowLine(icon: 'campus', title: 'Все кабинеты корпуса ${spot.building}', onTap: () => context.open('building', {'id': spot.building})),
     ];
+  }
+
+  List<Widget> _levels(BuildContext context, Spot spot) {
+    final app = context.app;
+    final count = campusFloors[spot.building];
+    if (count == null) return const [];
+    final scheduled = _rooms(context);
+    final floors = floorsOf(roomsOf(spot.building, scheduled));
+    final numbers = {for (var i = 1; i <= count; i++) i, for (final (f, _) in floors) ?f}.toList()..sort();
+    final floor = _floor;
+    final list = floors.where((f) => f.$1 == floor).firstOrNull?.$2 ?? const <String>[];
+    final free = _freeNow(context);
+    final notes = app.store.campus.value;
+    final mine = floor == null ? const <String, Offset>{} : notes.pinsOf(spot.building, floor);
+    final room = spot.room;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(left: 16),
+        child: _FloorRow(floors: numbers, value: floor, onChanged: _level),
+      ),
+      if (floor != null) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 8, 2),
+          child: Row(children: [
+            Expanded(child: Text('${floorTitle(floor)}, ${list.length} ${plural(list.length, 'кабинет', 'кабинета', 'кабинетов')}', style: T.heading.copyWith(color: context.pal.text))),
+            FloorPlanButton(building: spot.building, floor: floor),
+          ]),
+        ),
+        if (room != null)
+          FlowLine(
+            icon: 'pin',
+            title: mine.containsKey(room) ? 'Убрать $room с карты' : 'Отметить $room на карте',
+            chevron: false,
+            onTap: () {
+              if (mine.containsKey(room)) return app.store.setCampus(notes.withPin(room, null));
+              setState(() => _pinning = room);
+              _rest();
+            },
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final r in list) RoomCell(room: r, free: free.containsKey(r), until: free[r], selected: r == room, onTap: () => _choose(Spot(spot.building, room: r))),
+          ]),
+        ),
+        const SizedBox(height: 8),
+        if (mine.isNotEmpty) FlowLine(icon: 'share', title: 'Поделиться отметками', detail: '${mine.length} ${plural(mine.length, 'кабинет', 'кабинета', 'кабинетов')}', chevron: false, onTap: () => app.sharing.text(pinsText(mine))),
+        FlowLine(icon: 'copy', title: 'Вставить отметки', detail: 'Из скопированного сообщения', chevron: false, onTap: () => _paste(context)),
+      ],
+    ];
+  }
+
+  Future<void> _paste(BuildContext context) async {
+    final store = context.app.store;
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final found = parsePins(data?.text ?? '');
+    if (found.isNotEmpty) store.setCampus(store.campus.value.withPins(found));
+    if (context.mounted) showToast(context, found.isEmpty ? 'Скопируйте сообщение с отметками' : 'Добавлено: ${found.length}');
   }
 
   List<Widget> _routeSheet(BuildContext context) {
@@ -392,6 +568,7 @@ class _CampusPageState extends State<CampusPage> {
     final summary = routeSummary(RouteEnds(from: from?.building, to: to?.building));
     final walk = nextWalk(context);
     final link = routeLink(RouteEnds(from: from?.building, to: to?.building));
+    final stairs = stairsTime(from?.room == null ? null : floorOf(from!.room!), to?.room == null ? null : floorOf(to!.room!));
     final lesson = walk != null && walk.today && walk.to == to ? walk.lesson : null;
     return [
       Padding(
@@ -416,16 +593,16 @@ class _CampusPageState extends State<CampusPage> {
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
               child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                Text('${summary.minutes} мин', style: T.display.copyWith(color: c.text, fontSize: 28, height: 1.2)),
+                Text('${summary.minutes + stairs} мин', style: T.display.copyWith(color: c.text, fontSize: 28, height: 1.2)),
                 const SizedBox(width: 10),
                 Expanded(child: Text(summary.meters < 1000 ? '${summary.meters} м' : '${(summary.meters / 1000).toStringAsFixed(1).replaceFirst('.', ',')} км', style: T.body.copyWith(color: c.muted))),
-                if (lesson != null) Text('выйти до ${minutesToTime(lesson.bell.startMinutes - summary.minutes)}'.cased, style: T.captionSemi.copyWith(color: c.link)),
+                if (lesson != null) Text('выйти до ${minutesToTime(lesson.bell.startMinutes - summary.minutes - stairs)}'.cased, style: T.captionSemi.copyWith(color: c.link)),
               ]),
             ),
             FlowSteps(steps: [
               FlowStep(title: 'Выйти из корпуса ${from!.building}', detail: from.room == null ? '' : 'Кабинет ${from.room}', done: true),
               FlowStep(title: 'Дойти до корпуса ${to!.building}', detail: anyBuilding(to.building)?.address ?? ''),
-              if (to.room != null) FlowStep(title: _climb(to.room!), detail: roomNote(to.room!)),
+              if (to.room != null) FlowStep(title: _climb(to.room!), detail: [roomNote(to.room!), if (stairs > 0) 'около $stairs мин на лестницы'].join(', ')),
             ]),
           ],
         RouteSame() => [
@@ -452,19 +629,70 @@ class _CampusPageState extends State<CampusPage> {
   }
 }
 
-class _Mark extends StatelessWidget {
-  const _Mark(this.text);
-  final String text;
+class _FloorRow extends StatefulWidget {
+  const _FloorRow({required this.floors, required this.value, required this.onChanged});
+  final List<int> floors;
+  final int? value;
+  final ValueChanged<int?> onChanged;
+
+  @override
+  State<_FloorRow> createState() => _FloorRowState();
+}
+
+class _FloorRowState extends State<_FloorRow> {
+  final GlobalKey _chosen = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _reveal();
+  }
+
+  @override
+  void didUpdateWidget(_FloorRow old) {
+    super.didUpdateWidget(old);
+    if (old.value != widget.value) _reveal();
+  }
+
+  void _reveal() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final at = _chosen.currentContext;
+        final box = at?.findRenderObject();
+        if (at == null || box == null) return;
+        final row = Scrollable.of(at).position;
+        final viewport = RenderAbstractViewport.of(box);
+        row.jumpTo(viewport.getOffsetToReveal(box, 0.5).offset.clamp(0.0, row.maxScrollExtent));
+      });
 
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    return Container(
-      width: 40,
-      height: 40,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: c.tint, borderRadius: rounded(10)),
-      child: FittedBox(child: Text(text, style: T.heading.copyWith(color: c.link))),
+    return SizedBox(
+      height: 44,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(right: 16),
+        child: Row(children: [
+        for (final f in <int?>[null, ...widget.floors])
+          Padding(
+            key: f == widget.value ? _chosen : null,
+            padding: const EdgeInsets.only(right: 6),
+            child: Semantics(
+              selected: f == widget.value,
+              child: Tap(
+                label: f == null ? 'Весь корпус' : floorTitle(f),
+                onTap: () => widget.onChanged(f),
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: f == widget.value ? c.segmentOn : c.background, borderRadius: rounded(12)),
+                  child: Text(f == null ? 'Весь корпус'.cased : (f == 0 ? 'Цоколь'.cased : '$f'), style: T.subject.copyWith(color: f == widget.value ? c.segmentOnText : c.text)),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }
@@ -504,18 +732,50 @@ class _End extends StatelessWidget {
 }
 
 class _MapButtons extends StatelessWidget {
-  const _MapButtons({required this.onPlus, required this.onMinus, required this.onFit});
-  final VoidCallback onPlus;
-  final VoidCallback onMinus;
-  final VoidCallback onFit;
+  const _MapButtons({required this.camera, required this.map});
+  final MapCamera camera;
+  final GlobalKey<CampusMapState> map;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
-    Widget button(String icon, String label, VoidCallback run) => Tap(label: label, onTap: run, child: SizedBox(width: 44, height: 44, child: Center(child: AppIcon(icon, size: 20, color: c.text))));
-    return Container(
-      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: c.dark ? 0.3 : 0.1), blurRadius: 12, offset: const Offset(0, 2))]),
-      child: Column(children: [button('plus', 'Приблизить', onPlus), button('minus', 'Отдалить', onMinus), button('fit', 'Показать целиком', onFit)]),
-    );
+    Widget button(String label, VoidCallback run, Widget child) => Tap(label: label, onTap: run, child: SizedBox(width: 44, height: 44, child: Center(child: child)));
+    Widget icon(String name) => AppIcon(name, size: 20, color: c.text);
+    Widget plate(List<Widget> children) => Container(
+          decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: c.dark ? 0.3 : 0.1), blurRadius: 12, offset: const Offset(0, 2))]),
+          child: Column(children: children),
+        );
+    return Column(children: [
+      plate([
+        button('Приблизить', () => map.currentState?.zoom(1.8), icon('plus')),
+        button('Отдалить', () => map.currentState?.zoom(1 / 1.8), icon('minus')),
+        button('Показать целиком', () => map.currentState?.focus(), icon('fit')),
+      ]),
+      const SizedBox(height: 8),
+      Derived<(bool, int)>(
+        listenable: camera,
+        read: () => (camera.pitch > 0.1, (camera.bearing * 180 / pi).round()),
+        builder: (context, look) => plate([
+          button(look.$1 ? 'Плоская карта' : 'Объёмная карта', () => map.currentState?.lean(), ExcludeSemantics(child: Text(look.$1 ? '2D' : '3D', textScaler: TextScaler.noScaling, style: T.captionSemi.copyWith(color: c.text)))),
+          button('Повернуть на север', () => map.currentState?.north(), Transform.rotate(angle: look.$2 * pi / 180, child: CustomPaint(size: const Size(10, 24), painter: _Needle(c.danger, c.muted)))),
+        ]),
+      ),
+    ]);
   }
+}
+
+class _Needle extends CustomPainter {
+  const _Needle(this.north, this.south);
+  final Color north;
+  final Color south;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, m = size.height / 2;
+    canvas.drawPath(Path()..addPolygon([Offset(w / 2, 0), Offset(w, m), Offset(0, m)], true), Paint()..color = north);
+    canvas.drawPath(Path()..addPolygon([Offset(w / 2, size.height), Offset(w, m), Offset(0, m)], true), Paint()..color = south);
+  }
+
+  @override
+  bool shouldRepaint(_Needle old) => old.north != north || old.south != south;
 }

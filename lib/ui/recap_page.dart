@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../data/app_controller.dart';
+import '../domain/campus_places.dart';
 import '../domain/semester_recap.dart';
 import '../domain/time_utils.dart';
 import 'common.dart';
@@ -47,7 +48,7 @@ List<RecapSlide> recapSlides(SemesterRecap r, Map<String, String> names) => [
           over: 'Самый плотный день',
           figure: '${r.busiestPairs}',
           under: '${plural(r.busiestPairs, 'пара', 'пары', 'пар')}, ${formatDayDate(r.busiest!)}',
-          facts: [if (r.early > 0) ('${r.early}', plural(r.early, 'раз к первой паре', 'раза к первой паре', 'раз к первой паре')), if (r.windows > 0) ('${r.windows}', plural(r.windows, 'окно', 'окна', 'окон'))],
+          facts: [if (r.early > 0) ('${r.early}', plural(r.early, 'раз к первой паре', 'раза к первой паре', 'раз к первой паре')), if (r.walked > 0) (kilometers(r.walked), 'между корпусами')],
         ),
       if (r.average != null || r.credits > 0 || r.tickets > 0 || r.studied > 0 || r.attended + r.missed > 0)
         (

@@ -151,6 +151,102 @@ void main() {
     expect(map.camera.scale, greaterThan(scale));
   });
 
+  test('контуры разбиваются на треугольники той же площади', () {
+    double area(Offset a, Offset b, Offset c) => ((b.dx - a.dx) * (c.dy - a.dy) - (b.dy - a.dy) * (c.dx - a.dx)).abs() / 2;
+    for (final b in campusBlocks) {
+      var whole = 0.0, parts = 0.0;
+      for (var i = 0; i < b.ring.length; i++) {
+        final p = b.ring[i], q = b.ring[(i + 1) % b.ring.length];
+        whole += (p.dx * q.dy - q.dx * p.dy) / 2;
+      }
+      for (var i = 0; i < b.faces.length; i += 3) {
+        parts += area(b.ring[b.faces[i]], b.ring[b.faces[i + 1]], b.ring[b.faces[i + 2]]);
+      }
+      expect(parts, closeTo(whole, whole * 0.02 + 0.5), reason: '${b.id} ${b.center}');
+    }
+  });
+
+  test('наклон и поворот обратимы на любом этаже', () {
+    final view = Projection(0.7, 0.9);
+    for (final z in [0.0, 13.2, 30.0]) {
+      expect((view.world(view.flat(const Offset(210, 1900), z), z) - const Offset(210, 1900)).distance, lessThan(1e-6));
+    }
+  });
+
+  test('этажей не меньше, чем говорят номера кабинетов', () {
+    expect(campusFloors, {'1': 4, '2': 3, '4': 4, '5': 4, '8': 8, '9': 6, '11': 5});
+  });
+
+  test('нажатие на крышу и на стену попадает в корпус', () {
+    final view = Projection(mapTurn, mapLean);
+    for (final e in campusCenters.entries) {
+      expect(buildingUnder(view.flat(e.value, heightOf(e.key)), view), e.key);
+    }
+  });
+
+  test('отметки кабинетов переживают отправку, чужие точки отброшены', () {
+    final at = campusCenters['8']!;
+    final sent = parsePins(pinsText({'8.605': at}));
+    expect(sent.keys, ['8.605']);
+    expect((sent['8.605']! - at).distance, lessThan(0.2));
+    expect(parsePins('8.605 1 1\nпривет 8.605 10 10\n77.100 300 300'), isEmpty);
+    final notes = CampusNotes.fromJson(jsonDecode(jsonEncode(const CampusNotes().withPins(sent).toJson())) as Map<String, dynamic>);
+    expect(notes.pinsOf('8', 6), sent);
+    expect(notes.pinsOf('8', 5), isEmpty);
+    expect(notes.withPrice('Борщ', 90).pins, sent);
+    expect(notes.withPin('8.605', null).pins, isEmpty);
+  });
+
+  test('время на лестницы растёт с этажом', () {
+    expect(stairsTime(null, null), 0);
+    expect(stairsTime(1, 0), 0);
+    expect(stairsTime(6, 3), 3);
+  });
+
+  testWidgets('кабинет отмечается на срезе этажа и находится нажатием', (tester) async {
+    final c = await start(tester);
+    await open(tester, '/campus?building=8.605');
+    await settle(tester);
+    await tester.tap(find.text('Отметить 8.605 на карте'));
+    await settle(tester);
+    expect(find.text('Нажмите, где находится 8.605'), findsOneWidget);
+    MapCamera camera() => tester.widget<CampusMap>(find.byType(CampusMap)).camera;
+    final at = camera().toScreen(campusCenters['8']!, floorBase(6));
+    await tester.tapAt(at);
+    await settle(tester);
+    expect((c.store.campus.value.pins['8.605']! - campusCenters['8']!).distance, lessThan(1));
+    await photo(tester, 'pin');
+    await tester.tap(find.bySemanticsLabel('Закрыть'));
+    await settle(tester);
+    expect(find.text('Корпуса'), findsOneWidget);
+  });
+
+  testWidgets('карта поворачивается, а сборка объёма укладывается в кадр', (tester) async {
+    await start(tester);
+    await open(tester, '/campus');
+    final camera = tester.widget<CampusMap>(find.byType(CampusMap)).camera;
+    expect(camera.pitch, closeTo(mapLean, 0.01));
+    await tester.tap(find.bySemanticsLabel('Повернуть на север'));
+    await settle(tester);
+    expect(camera.bearing, closeTo(0, 0.001));
+    await tester.tap(find.bySemanticsLabel('Плоская карта'));
+    await settle(tester);
+    expect(camera.pitch, 0);
+    await photo(tester, 'flat');
+    final paint = tester.renderObject<RenderCustomPaint>(find.descendant(of: find.byType(CampusMap), matching: find.byType(CustomPaint)).first);
+    final watch = Stopwatch();
+    for (var i = 0; i < 120; i++) {
+      if (i == 20) watch.start();
+      camera.set(camera.center, camera.scale, bearing: i * 0.05, pitch: 0.9);
+      final recorder = ui.PictureRecorder();
+      paint.painter!.paint(Canvas(recorder), paint.size);
+      recorder.endRecording().dispose();
+    }
+    final frame = watch.elapsedMicroseconds / 100;
+    debugPrint('поворот карты: ${frame.toStringAsFixed(0)} мкс');
+    expect(frame, lessThan(12000));
+  });
+
   testWidgets('перерисовка карты укладывается в кадр', (tester) async {
     await start(tester);
     await open(tester, '/campus?from=8&to=1');
@@ -210,6 +306,7 @@ void main() {
         ('fourth', '/building?id=4'),
         ('room', '/room?room=8.605'),
         ('food', '/food'),
+        ('floor', '/campus?building=8.605'),
       ]) {
         await open(tester, path);
         await photo(tester, '$mode-$name');
@@ -217,6 +314,9 @@ void main() {
         await settle(tester);
       }
       await open(tester, '/campus');
+      await tester.drag(find.text('Переходы сегодня'), const Offset(0, -420));
+      await settle(tester);
+      await photo(tester, '$mode-sheet');
       await tester.enterText(find.byType(TextField), 'инженерия');
       await settle(tester);
       await photo(tester, '$mode-search');

@@ -8,6 +8,7 @@ import 'derived.dart';
 import 'icon_pad.dart';
 import 'icons.dart';
 import 'scope.dart';
+import 'season_sky.dart';
 import 'settings_group.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -46,8 +47,11 @@ const services = <Service>[
   Service('polls', 'checklist', 'Опросы', 'Голосования в группе', 'Вместе'),
   Service('compare', 'swap', 'Сравнение', 'Когда оба свободны', 'Вместе'),
   Service('pay', 'wallet', 'Оплата', 'Общежитие и обучение по QR-коду', 'Полезное', isNew: true),
+  Service('dorms', 'bed', 'Общежития', 'Цена, правила, заселение', 'Полезное', isNew: true),
+  Service('stipend', 'star', 'Стипендии', 'Размеры и прогноз по сессии', 'Полезное', isNew: true),
+  Service('budget', 'chart', 'Бюджет месяца', 'Доходы и расходы', 'Полезное', isNew: true),
   Service('admission', 'compass', 'Поступающим', 'Направления, баллы, документы, сроки', 'Полезное', isNew: true),
-  Service('parents', 'people', 'Родителям', 'Учёба, оплата, телефоны', 'Полезное', isNew: true),
+  Service('parents', 'people', 'Родителям', 'Оплата, поддержка, телефоны', 'Полезное', isNew: true),
   Service('links', 'link', 'Полезные ссылки', 'Каналы, общежитие, поступление', 'Полезное'),
 ];
 
@@ -81,7 +85,7 @@ class _ServicesTabState extends State<ServicesTab> {
     final c = context.pal;
     final app = context.app;
     return GroupedBackground(
-      child: SafeArea(
+      child: SeasonTab(tab: app.tab, index: 2, child: SafeArea(
         bottom: false,
         child: Derived<(Features, List<String>, int, bool, bool)>(
           listenable: Listenable.merge([app.features, app.store.prefs, app.store.notes, app.store.journal]),
@@ -108,6 +112,7 @@ class _ServicesTabState extends State<ServicesTab> {
             return ListView(
               padding: EdgeInsets.fromLTRB(groupedSide, 0, groupedSide, 16 + MediaQuery.paddingOf(context).bottom),
               children: [
+                SizedBox(height: garlandSpace(context)),
                 const ScreenTitle('Сервисы', horizontal: 0),
                 const SizedBox(height: 4),
                 SearchEntry(onTap: () => context.open('search')),
@@ -136,7 +141,7 @@ class _ServicesTabState extends State<ServicesTab> {
             );
           },
         ),
-      ),
+      )),
     );
   }
 }

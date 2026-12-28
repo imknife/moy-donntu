@@ -95,7 +95,7 @@ class _OverviewTabState extends State<OverviewTab> {
     return Stack(children: [
       if (context.pal.season != Season.none) Positioned.fill(child: SeasonSky(shift: _scrolled, shown: _front, ground: _headerHeight(context))),
       Positioned.fill(key: const ValueKey('overview'), child: NotificationListener<ScrollNotification>(onNotification: _onScroll, child: body)),
-      Positioned(top: 0, left: 0, right: 0, height: MediaQuery.paddingOf(context).top, child: _TopVeil(scrolled: _scrolled, from: _headerHeight(context))),
+      Positioned(top: 0, left: 0, right: 0, height: MediaQuery.paddingOf(context).top, child: TopVeil(scrolled: _scrolled, from: _headerHeight(context), color: context.pal.surface)),
     ]);
   }
 
@@ -183,6 +183,7 @@ class _OverviewTabState extends State<OverviewTab> {
                 if (teacher) _FactLine(title: 'Журнал', value: 'Группы', onTap: () => context.open('journal')),
                 if (misses != null) _FactLine(title: 'Мои пропуски', count: misses, onTap: () => context.open('attendance')),
                 if (changes.isNotEmpty) _FactLine(title: 'Изменения в расписании', count: changes.length, onTap: () => context.open('changes')),
+                if (pal.season == Season.newYear && today.month == 12) _FactLine(title: 'До Нового года', value: '${32 - today.day} ${plural(32 - today.day, 'день', 'дня', 'дней')}', onTap: () => context.open('year')),
                 if (!teacher) const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: YearCard()),
                 const _Rule(),
                 const QuickActions(),
@@ -224,20 +225,6 @@ class _OverviewTabState extends State<OverviewTab> {
     final seen = {lesson.num};
     return [for (final x in items) if (x.bell.startMinutes > lesson.bell.startMinutes && seen.add(x.num)) x];
   }
-}
-
-class _TopVeil extends StatelessWidget {
-  const _TopVeil({required this.scrolled, required this.from});
-  final ValueNotifier<double> scrolled;
-  final double from;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: AnimatedBuilder(
-          animation: scrolled,
-          builder: (context, _) => ColoredBox(color: context.pal.surface.withValues(alpha: ((scrolled.value - from + 28) / 28).clamp(0.0, 1.0)), child: const SizedBox.expand()),
-        ),
-      );
 }
 
 class GiftButton extends StatelessWidget {

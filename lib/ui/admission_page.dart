@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/admission.dart';
 import '../domain/payments.dart';
+import '../domain/quotas.dart';
+import '../domain/schedule_share.dart';
 import '../domain/study_tools.dart';
 import '../domain/time_utils.dart';
 import 'common.dart';
@@ -11,6 +15,7 @@ import 'flow_page.dart';
 import 'icons.dart';
 import 'pay_page.dart';
 import 'plan_page.dart' show PlanFact;
+import 'quota_page.dart' show quotaLine;
 import 'scope.dart';
 import 'settings_group.dart';
 import 'sheet.dart';
@@ -86,7 +91,9 @@ class AdmissionPage extends StatelessWidget {
           const FlowRule(),
           FlowLine(icon: 'star', title: 'Дополнительные баллы', detail: 'До 10 за достижения', onTap: () => _showAchievements(context)),
           FlowLine(icon: 'academic', title: 'События', detail: 'Дни открытых дверей и олимпиады', onTap: () => context.open('admission-events')),
-          FlowLine(icon: 'bed', title: 'Общежитие', detail: 'Телефоны и оплата', onTap: () => context.open('pay')),
+          FlowLine(icon: 'people', title: 'Льготы и квоты', detail: who.rights.isEmpty ? 'Кому положены и какие документы' : [for (final r in QuotaPlan(who.rights).rights) rightNames[r]!].join(', '), onTap: () => context.open('quotas')),
+          FlowLine(icon: 'bed', title: 'Общежитие', detail: 'Цена, заселение, правила', onTap: () => context.open('dorms')),
+          FlowLine(icon: 'wallet', title: 'Стипендии', detail: 'От 3 500 ₽ в месяц', onTap: () => context.open('stipend')),
           FlowLine(icon: 'phone', title: 'Контакты', detail: 'Приёмная комиссия и факультеты', onTap: () => context.open('admission-contacts')),
           FlowLine(icon: 'people', title: 'Родителям', detail: 'Учёба, оплата, телефоны', onTap: () => context.open('parents')),
         ]);
@@ -332,7 +339,7 @@ Future<void> showDirection(BuildContext context, Direction d) {
       const VGap(8),
       SheetGroup(children: [
         PlanFact('Факультет', facultyNames[d.faculty]!),
-        PlanFact('Бюджет', d.places == 0 ? 'Мест нет' : '${d.places} ${plural(d.places, 'место', 'места', 'мест')}'),
+        PlanFact('Бюджет', d.places == 0 ? 'Мест нет' : ['${d.places} ${plural(d.places, 'место', 'места', 'мест')}', if (quotaPlaces[d.id] case final p?) quotaLine(p)].join('\n')),
         PlanFact('Платно, за год', d.remote == 0 ? money(d.price) : '${money(d.price)}, заочно ${money(d.remote)}'),
         if (d.medical) const PlanFact('Медицинская справка', 'Обязательна'),
       ]),
@@ -367,34 +374,18 @@ class _ApplyPageState extends State<ApplyPage> {
     return ValueListenableBuilder<Applicant>(
       valueListenable: app.store.applicant,
       builder: (context, who, _) {
-        final c = context.pal;
         return FlowPage(title: 'Документы и сроки', children: [
           FlowHead('Документы', value: '${who.documents.length} из ${admissionDocuments.length}'),
           for (final (i, title) in admissionDocuments.indexed)
-            Semantics(
-              checked: who.documents.contains(i),
-              child: Tap(
-                label: title,
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  app.store.setApplicant(who.toggleDocument(i));
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-                  child: Row(children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: who.documents.contains(i) ? c.link : null, border: who.documents.contains(i) ? null : Border.all(color: c.muted, width: 1.5)),
-                      child: who.documents.contains(i) ? AppIcon('check', size: 16, color: c.onLink) : null,
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(child: Text(title, style: T.subject.copyWith(color: who.documents.contains(i) ? c.muted : c.text))),
-                  ]),
-                ),
-              ),
+            FlowCheck(
+              title: title,
+              done: who.documents.contains(i),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                app.store.setApplicant(who.toggleDocument(i));
+              },
             ),
+          FlowLine(icon: 'people', title: 'Документы по льготам', onTap: () => context.open('quotas')),
           const FlowRule(),
           const FlowHead('Как подать'),
           FlowLine(icon: 'link', title: 'Через Госуслуги', detail: 'Сервис «Поступление в вуз онлайн»', onTap: () => openLink(context, 'https://www.gosuslugi.ru/vuzonline')),
@@ -406,15 +397,7 @@ class _ApplyPageState extends State<ApplyPage> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: SegmentedPill(options: const ['Бюджет', 'Платно'], value: _paid ? 1 : 0, height: 40, onChanged: (v) => setState(() => _paid = v == 1)),
           ),
-          for (final s in _paid ? paidSteps : budgetSteps)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(child: Text(s.title, style: T.subject.copyWith(color: c.text))),
-                const SizedBox(width: 12),
-                ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.42), child: Text(s.when, textAlign: TextAlign.end, style: T.captionSemi.copyWith(color: c.link, height: 20 / 13))),
-              ]),
-            ),
+          for (final s in _paid ? paidSteps : budgetSteps) FlowFact(s.title, s.when),
           const FlowRule(),
           FlowLine(icon: 'file', title: 'Памятка абитуриенту', onTap: () => openLink(context, 'https://donntu.ru/sites/default/files/pk2026/pamyatka_abiturientu_2026.pdf')),
           FlowLine(icon: 'link', title: 'Портал абитуриента', onTap: () => openLink(context, 'https://donntu.ru/portal-abiturientov')),
@@ -425,6 +408,20 @@ class _ApplyPageState extends State<ApplyPage> {
 }
 
 final _officeMap = 'https://yandex.ru/maps/?text=${Uri.encodeComponent('Донецк, улица Артёма, 58')}';
+
+Future<void> _toCalendar(BuildContext context, DateTime today) async {
+  final events = <CalendarEvent>[
+    for (final (kind, list, start) in [('День открытых дверей', openDays, 11 * 60), ('Олимпиада', olympiads, null)])
+      for (final e in list)
+        if (!parseYmd(e.date)!.isBefore(today)) (date: e.date, title: 'ДонНТУ, ${kind.toLowerCase()}: ${e.title}', detail: e.detail, start: start),
+  ];
+  final text = icsEvents(name: 'Поступление в ДонНТУ', events: events, now: DateTime.now());
+  try {
+    await context.app.sharing.files([(name: 'postuplenie.ics', mime: 'text/calendar', bytes: utf8.encode(text))]);
+  } catch (_) {
+    if (context.mounted) showToast(context, 'Не удалось открыть');
+  }
+}
 
 class AdmissionEventsPage extends StatelessWidget {
   const AdmissionEventsPage({super.key});
@@ -446,6 +443,7 @@ class AdmissionEventsPage extends StatelessWidget {
             const FlowRule(),
             ...group('Олимпиады', olympiads),
             FlowLine(icon: 'pencil', title: 'Записаться на олимпиаду', onTap: () => openLink(context, 'https://donntu.ru/portal-abiturientov/registr-na-olimp-v-2027-g')),
+            FlowLine(icon: 'schedule', title: 'Добавить всё в календарь телефона', chevron: false, onTap: () => _toCalendar(context, now.today)),
             const FlowRule(),
             FlowLine(icon: 'lecture', title: 'Курсы подготовки', detail: 'ул. Артёма, 50, аудитория 9.100\n+7 (949) 467-90-58', onTap: () => openLink(context, 'tel:+79494679058')),
           ]);
@@ -499,7 +497,7 @@ class FirstWeekPage extends StatelessWidget {
           FlowSteps(steps: [
             step(weekKeys[0], 'Найти свою группу', 'И выбрать её в приложении', () => context.open('groups')),
             step(weekKeys[1], 'Вступить в канал факультета', 'Там пишут объявления', () => context.open('links')),
-            step(weekKeys[2], 'Заселиться в общежитие', 'Если нужно', () => context.open('pay')),
+            step(weekKeys[2], 'Заселиться в общежитие', 'Шаги, правила и цена', () => context.open('dorms')),
             step(weekKeys[3], 'Посмотреть звонки', '', () => context.open('bells')),
             step(weekKeys[4], 'Войти в кабинет ACE', 'Зачётка и студенческий билет', () => context.open('login')),
             step(weekKeys[5], 'Записаться в библиотеку', 'donntu.ru/library', () => openLink(context, 'https://donntu.ru/library')),
@@ -533,8 +531,14 @@ class ParentsPage extends StatelessWidget {
           else if (!chosen)
             NextStrip(label: 'Начните отсюда', title: 'Выбрать группу студента', value: 'Откроются расписание, сессия и каникулы', onTap: () => context.open('groups')),
           const FlowHead('Оплата'),
-          FlowLine(icon: 'bed', title: 'Общежитие', detail: 'QR-код и реквизиты', onTap: () => context.open('pay')),
+          FlowLine(icon: 'bed', title: 'Общежитие', detail: 'QR-код и реквизиты', onTap: () => context.open('pay', {if (app.store.applicant.value.dorm > 0) 'dorm': '${app.store.applicant.value.dorm}'})),
           FlowLine(icon: 'wallet', title: 'Обучение', detail: 'QR-код, реквизиты, рассрочка', onTap: () => context.open('pay', {'for': 'study'})),
+          FlowLine(icon: 'chart', title: 'Бюджет месяца', detail: 'Доходы и расходы студента', onTap: () => context.open('budget')),
+          const FlowRule(),
+          const FlowHead('Поддержка'),
+          FlowLine(icon: 'people', title: 'Льготы и квоты', detail: 'Права и документы при поступлении', onTap: () => context.open('quotas')),
+          FlowLine(icon: 'star', title: 'Стипендии', detail: 'Размеры и условия', onTap: () => context.open('stipend')),
+          FlowLine(icon: 'bed', title: 'Жизнь в общежитии', detail: 'Цена, гости, заселение', onTap: () => context.open('dorms')),
           const FlowRule(),
           const FlowHead('Учёба'),
           if (chosen) FlowLine(icon: 'schedule', title: 'Расписание', detail: group, onTap: () => context.open('group', {'group': group})),

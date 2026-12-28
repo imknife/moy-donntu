@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show Offset;
 
 import 'campus.dart';
 import 'campus_rooms_data.dart';
@@ -73,6 +74,12 @@ List<Transfer> transfersOf(List<DayLesson> items) {
   return out;
 }
 
+int walkedMeters(List<DayLesson> items) => [
+      for (final t in transfersOf([...items]..sort((a, b) => a.bell.startMinutes.compareTo(b.bell.startMinutes)))) campusPathWalk(t.from.building, t.to.building)?.meters ?? 0,
+    ].fold(0, (a, b) => a + b);
+
+String kilometers(int meters) => meters < 1000 ? '$meters\u00a0м' : '${(meters / 1000).toStringAsFixed(meters < 100000 ? 1 : 0).replaceFirst('.', ',')}\u00a0км';
+
 enum OfficeKind { faculty, chair, service }
 
 class Office {
@@ -119,6 +126,11 @@ int? floorOf(String room) {
   if (room.startsWith('4.')) return _fourth[room];
   final m = RegExp(r'^\d{1,2}\.(\d)\d{2}').firstMatch(room);
   return m == null ? null : int.parse(m[1]!);
+}
+
+int stairsTime(int? from, int? to) {
+  final steps = max(0, (from ?? 1) - 1) + max(0, (to ?? 1) - 1);
+  return (steps * 0.4).ceil();
 }
 
 String floorTitle(int? floor) => switch (floor) {
@@ -256,7 +268,8 @@ const canteenMenu = <(String, List<String>)>[
 const knownPrices = {'Пицца': 100};
 
 class CampusNotes {
-  const CampusNotes({this.plans = const {}, this.prices = const {}});
+  const CampusNotes({this.plans = const {}, this.prices = const {}, this.pins = const {}});
+  final Map<String, Offset> pins;
   final Map<String, String> plans;
   final Map<String, int> prices;
 
@@ -264,14 +277,24 @@ class CampusNotes {
 
   static String planKey(String building, int? floor) => '$building/${floor ?? '-'}';
 
-  CampusNotes withPlan(String key, String? path) => CampusNotes(plans: path == null ? ({...plans}..remove(key)) : {...plans, key: path}, prices: prices);
+  CampusNotes withPlan(String key, String? path) => CampusNotes(plans: path == null ? ({...plans}..remove(key)) : {...plans, key: path}, prices: prices, pins: pins);
 
-  CampusNotes withPrice(String dish, int? price) => CampusNotes(plans: plans, prices: price == null ? ({...prices}..remove(dish)) : {...prices, dish: price});
+  CampusNotes withPin(String room, Offset? at) => CampusNotes(plans: plans, prices: prices, pins: at == null ? ({...pins}..remove(room)) : {...pins, room: at});
+
+  CampusNotes withPins(Map<String, Offset> more) => CampusNotes(plans: plans, prices: prices, pins: {...pins, ...more});
+
+  Map<String, Offset> pinsOf(String building, int floor) => {for (final e in pins.entries) if (e.key.startsWith('$building.') && floorOf(e.key) == floor) e.key: e.value};
+
+  CampusNotes withPrice(String dish, int? price) => CampusNotes(plans: plans, pins: pins, prices: price == null ? ({...prices}..remove(dish)) : {...prices, dish: price});
 
   factory CampusNotes.fromJson(Map<String, dynamic> j) => CampusNotes(
         plans: ((j['plans'] as Map?) ?? const {}).cast<String, String>(),
         prices: {for (final e in ((j['prices'] as Map?) ?? const {}).entries) e.key as String: (e.value as num).toInt()},
+        pins: {
+          for (final e in ((j['pins'] as Map?) ?? const {}).entries)
+            if (e.value case [final num x, final num y]) e.key as String: Offset(x.toDouble(), y.toDouble()),
+        },
       );
 
-  Map<String, dynamic> toJson() => {'plans': plans, 'prices': prices};
+  Map<String, dynamic> toJson() => {'plans': plans, 'prices': prices, if (pins.isNotEmpty) 'pins': {for (final e in pins.entries) e.key: [e.value.dx, e.value.dy]}};
 }

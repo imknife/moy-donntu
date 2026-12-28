@@ -63,6 +63,24 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('небо сезона есть на всех вкладках, полоса батареи в расписании закрыта', (tester) async {
+    final c = await makeController(group: 'ПИ-25а', subgroup: 1, now: DateTime.utc(2026, 12, 28, 8));
+    tester.view.padding = FakeViewPadding(top: 34 * tester.view.devicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    await pumpApp(tester, c);
+    for (final tab in [0, 1, 2, 3]) {
+      c.tab.value = tab;
+      await tester.pumpAndSettle();
+      expect(find.byType(SeasonSky), findsWidgets, reason: '$tab');
+    }
+    c.tab.value = 1;
+    await tester.pumpAndSettle();
+    final veil = find.byKey(const ValueKey('status-veil'));
+    expect(tester.getRect(veil), Rect.fromLTWH(0, 0, tester.getSize(find.byType(Navigator).first).width, 34));
+    expect(tester.widget<ColoredBox>(veil).color.a, 1);
+    await unmount(tester);
+  });
+
   testWidgets('на подготовке, таймере и пробном экзамене оформления нет', (tester) async {
     final c = await makeController(group: 'ПИ-25а', subgroup: 1, now: DateTime.utc(2027, 1, 13, 7));
     await pumpApp(tester, c);

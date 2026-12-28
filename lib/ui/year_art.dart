@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart' hide Badge;
 
+import '../domain/campus_places.dart';
 import '../domain/badges.dart';
 import '../domain/grades.dart' show decimalComma;
 import '../domain/time_utils.dart';
@@ -50,7 +51,7 @@ YearTone yearTone(double at) {
   return _evening.last.$2;
 }
 
-enum YearScene { intro, pairs, hours, busiest, subjects, place, grades, tickets, focus, deadlines, badges, type, wish, share }
+enum YearScene { intro, pairs, hours, busiest, subjects, place, walk, grades, tickets, focus, deadlines, badges, type, wish, share }
 
 class YearPageData {
   const YearPageData(this.scene, {this.title = '', this.lines = const [], this.figure = '', this.names = const [], this.bars = const [], this.badges = const [], this.art = ''});
@@ -90,6 +91,7 @@ List<YearPageData> yearPages(YearRecap r, YearGrades g, Map<String, String> name
         pluralLessons(r.room.count),
         if (r.teacher.count > 1) 'Преподаватель года: ${names[r.teacher.name] ?? r.teacher.name}, ${pluralLessons(r.teacher.count)}',
       ]),
+    if (r.walked >= 1000) YearPageData(YearScene.walk, title: 'Пешком между корпусами', figure: kilometers(r.walked), lines: ['Как ${r.walked ~/ 400} ${plural(r.walked ~/ 400, 'круг', 'круга', 'кругов')} по\u00A0стадиону']),
     if (average != null)
       YearPageData(YearScene.grades, title: 'Средний балл', figure: decimalComma(average), lines: [
         '${g.graded} ${plural(g.graded, 'оценка', 'оценки', 'оценок')}${g.credits > 0 ? ' и\u00A0${g.credits} ${plural(g.credits, 'зачёт', 'зачёта', 'зачётов')}' : ''} за\u00A0${r.year}\u00A0год',
@@ -102,7 +104,7 @@ List<YearPageData> yearPages(YearRecap r, YearGrades g, Map<String, String> name
     if (r.deadlines > 0) YearPageData(YearScene.deadlines, title: 'Закрыто дедлайнов', figure: '${r.deadlines}'),
     if (badges.isNotEmpty) YearPageData(YearScene.badges, title: '${badges.length} ${plural(badges.length, 'достижение', 'достижения', 'достижений')}', badges: badges.take(6).toList(), lines: ['Самое редкое: ${badges.first.title}']),
     YearPageData(YearScene.type, title: type.title, lines: [type.joke], art: type.art),
-    YearPageData(YearScene.wish, title: 'С\u00A0Новым годом!', figure: '${r.year + 1}', lines: const ['Лёгкой сессии и\u00A0коротких окон']),
+    YearPageData(YearScene.wish, title: 'С\u00A0Новым годом!', figure: '${r.year + 1}', lines: const ['Лёгкой сессии и\u00A0хороших каникул']),
     const YearPageData(YearScene.share),
   ];
 }
@@ -186,6 +188,7 @@ class YearSet {
     final paint = switch (page.scene) {
       YearScene.busiest => () => _paintBars(canvas, tone, t),
       YearScene.place => () => _paintDoor(canvas, tone, t),
+      YearScene.walk => () => _paintPaws(canvas, t),
       YearScene.badges => () => _paintMedals(canvas, t),
       YearScene.type => () => _paintType(canvas, t),
       YearScene.wish => () => _paintFire(canvas, t),
@@ -282,6 +285,25 @@ class YearSet {
     canvas.saveLayer(Rect.fromCircle(center: at, radius: side), Paint()..color = Colors.black.withValues(alpha: show));
     paintArt(canvas, page.art, Rect.fromCenter(center: at, width: side, height: side));
     canvas.restore();
+  }
+
+  void _paintPaws(Canvas canvas, double t) {
+    final ink = Paint()..isAntiAlias = true;
+    const count = 11;
+    for (var i = 0; i < count; i++) {
+      final seen = ((t - i * 0.16) / 0.3).clamp(0.0, 1.0);
+      if (seen == 0) continue;
+      ink.color = const Color(0xFF3E5C86).withValues(alpha: 0.5 * seen);
+      canvas.save();
+      canvas.translate(size.width * (0.34 + i * 0.062), unit * (i.isEven ? 26 : 38));
+      canvas.rotate(pi / 2 - 0.1);
+      canvas.scale(unit * (0.7 + 0.3 * seen));
+      canvas.drawOval(Rect.fromCenter(center: const Offset(0, 2), width: 9, height: 7.5), ink);
+      for (final (x, y) in const [(-5.2, -4.0), (-1.9, -6.8), (1.9, -6.8), (5.2, -4.0)]) {
+        canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: 3, height: 4.2), ink);
+      }
+      canvas.restore();
+    }
   }
 
   void _paintFire(Canvas canvas, double t) {

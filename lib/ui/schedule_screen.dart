@@ -26,6 +26,8 @@ import 'widgets.dart' show BackBar;
 import 'schedule_filter.dart';
 import 'schedule_header_parts.dart';
 import 'scope.dart';
+import 'season_sky.dart';
+import '../domain/season.dart';
 import 'schedule_env.dart';
 import 'theme.dart';
 import 'week_month.dart';
@@ -61,6 +63,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   bool get _preview => widget.previewGroup != null || widget.previewTeacher != null;
   final ValueNotifier<double> _headerHeight = ValueNotifier(190);
+  static final ValueNotifier<double> _still = ValueNotifier(0);
   final ValueNotifier<double> _headerShift = ValueNotifier(0);
   final ValueNotifier<double?> _dayTrack = ValueNotifier(null);
   final GlobalKey _headerKey = GlobalKey();
@@ -227,7 +230,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final c = context.pal;
     return Material(
       color: c.background,
-      child: SafeArea(
+      child: Stack(children: [
+        Positioned.fill(child: SafeArea(
         bottom: false,
         child: Derived<ScheduleModel?>(
           listenable: _sourceListenable,
@@ -240,7 +244,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             final m => Derived<(String, bool)>(listenable: _c.store.prefs, read: () => (_c.store.prefs.value.hiddenKinds.join(','), _c.store.prefs.value.markButtons), builder: (context, _) => _content(context, m)),
           },
         ),
-      ),
+      )),
+        Positioned(top: 0, left: 0, right: 0, height: MediaQuery.paddingOf(context).top, child: IgnorePointer(child: ColoredBox(key: const ValueKey('status-veil'), color: c.skyTop))),
+      ]),
     );
   }
 
@@ -299,7 +305,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 return true;
               },
               child: SizeChangedLayoutNotifier(
-                child: Container(key: _headerKey, color: c.background, child: _header(context, model)),
+                child: Container(
+                  key: _headerKey,
+                  color: c.background,
+                  child: c.season == Season.none
+                      ? _header(context, model)
+                      : Stack(children: [
+                          Positioned.fill(child: SeasonSky(shift: _still, depth: 150)),
+                          Padding(padding: EdgeInsets.only(top: garlandSpace(context)), child: _header(context, model)),
+                        ]),
+                ),
               ),
             ),
           ),

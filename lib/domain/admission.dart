@@ -34,19 +34,26 @@ class Direction {
 }
 
 class Applicant {
-  const Applicant({this.scores = const {}, this.bonus = 0, this.documents = const {}, this.picked = const [], this.done = const {}});
+  const Applicant({this.scores = const {}, this.bonus = 0, this.documents = const {}, this.picked = const [], this.done = const {}, this.rights = const {}, this.dorm = 0, this.budget = const {}});
   final Map<String, int> scores;
   final int bonus;
   final Set<int> documents;
   final List<String> picked;
   final Set<String> done;
 
-  Applicant copyWith({Map<String, int>? scores, int? bonus, Set<int>? documents, List<String>? picked, Set<String>? done}) => Applicant(
+  final Set<String> rights;
+  final int dorm;
+  final Map<String, int> budget;
+
+  Applicant copyWith({Map<String, int>? scores, int? bonus, Set<int>? documents, List<String>? picked, Set<String>? done, Set<String>? rights, int? dorm, Map<String, int>? budget}) => Applicant(
         scores: scores ?? this.scores,
         bonus: (bonus ?? this.bonus).clamp(0, 10),
         documents: documents ?? this.documents,
         picked: picked ?? this.picked,
         done: done ?? this.done,
+        rights: rights ?? this.rights,
+        dorm: dorm ?? this.dorm,
+        budget: budget ?? this.budget,
       );
 
   Applicant toggle(String key) => copyWith(scores: scores.containsKey(key) ? ({...scores}..remove(key)) : {...scores, key: 0});
@@ -59,6 +66,10 @@ class Applicant {
 
   Applicant toggleDone(String key) => copyWith(done: done.contains(key) ? ({...done}..remove(key)) : {...done, key});
 
+  Applicant toggleRight(String id) => copyWith(rights: rights.contains(id) ? ({...rights}..remove(id)) : {...rights, id});
+
+  Applicant withMoney(String key, int value) => copyWith(budget: value <= 0 ? ({...budget}..remove(key)) : {...budget, key: value.clamp(0, 9999999)});
+
   List<Direction> get chosen => [for (final id in picked) ...directions.where((d) => d.id == id)];
 
   factory Applicant.fromJson(Map<String, dynamic> j) => Applicant(
@@ -70,9 +81,12 @@ class Applicant {
         documents: {for (final d in (j['documents'] as List?) ?? const []) (d as num).toInt()},
         picked: ((j['picked'] as List?) ?? const []).cast<String>(),
         done: {...((j['done'] as List?) ?? const []).cast<String>()},
+        rights: {...((j['rights'] as List?) ?? const []).cast<String>()},
+        dorm: (j['dorm'] as num?)?.toInt() ?? 0,
+        budget: {for (final e in ((j['budget'] as Map?) ?? const {}).entries) e.key as String: (e.value as num).toInt()},
       );
 
-  Map<String, dynamic> toJson() => {'scores': scores, if (bonus > 0) 'bonus': bonus, if (documents.isNotEmpty) 'documents': [...documents], if (picked.isNotEmpty) 'picked': picked, if (done.isNotEmpty) 'done': [...done]};
+  Map<String, dynamic> toJson() => {'scores': scores, if (bonus > 0) 'bonus': bonus, if (documents.isNotEmpty) 'documents': [...documents], if (picked.isNotEmpty) 'picked': picked, if (done.isNotEmpty) 'done': [...done], if (rights.isNotEmpty) 'rights': [...rights], if (dorm > 0) 'dorm': dorm, if (budget.isNotEmpty) 'budget': budget};
 }
 
 const admissionYear = 2026;

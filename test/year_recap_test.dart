@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_lab/data/share_files.dart';
 import 'package:flutter_lab/data/store.dart';
 import 'package:flutter_lab/domain/ace.dart';
+import 'package:flutter_lab/domain/campus_places.dart';
 import 'package:flutter_lab/domain/deadline.dart';
 import 'package:flutter_lab/domain/exam_topics.dart';
 import 'package:flutter_lab/domain/session_result.dart';
@@ -97,6 +98,10 @@ void main() {
     expect(yearFacts(yearSample, grades, grades: true), hasLength(6));
     expect(yearType(const YearRecap(year: 2026)).title, 'Исследователь');
     expect(yearType(const YearRecap(year: 2026, tickets: 60)).title, 'Ходячий билет');
+    expect(yearType(const YearRecap(year: 2026, walked: 90000)).title, 'Кругосветник');
+    expect(YearRecap.fromJson(const YearRecap(year: 2026, walked: 1200).toJson()).walked, 1200);
+    expect(YearRecap.fromJson(const {'year': 2026, 'windows': 40}).walked, 0);
+    expect((kilometers(640), kilometers(18400), kilometers(120000)), ('640\u00a0м', '18,4\u00a0км', '120\u00a0км'));
   });
 
   test('снимок года переживает новый семестр и перезапуск', () async {

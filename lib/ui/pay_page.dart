@@ -4,13 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../domain/dorms.dart';
 import '../domain/payments.dart';
 import 'common.dart';
 import 'derived.dart';
 import 'icons.dart';
 import 'scope.dart';
-import 'session_page.dart' show SheetField;
 import 'settings_group.dart';
+import 'sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -112,7 +113,8 @@ Future<Uint8List> qrPicture(PayWay way) async {
 }
 
 class PayPage extends StatefulWidget {
-  const PayPage({super.key, this.study = false});
+  const PayPage({super.key, this.study = false, this.dorm = 0});
+  final int dorm;
   final bool study;
 
   @override
@@ -122,20 +124,15 @@ class PayPage extends StatefulWidget {
 class _PayPageState extends State<PayPage> {
   late bool _dorm = !widget.study;
   bool _psb = false;
-  final _number = TextEditingController();
-
-  @override
-  void dispose() {
-    _number.dispose();
-    super.dispose();
-  }
+  late int _number = widget.dorm > 0 ? widget.dorm : context.app.store.applicant.value.dorm;
 
   @override
   Widget build(BuildContext context) {
     final c = context.pal;
     final app = context.app;
     final way = _psb ? psbAll : (_dorm ? sberDorm : sberStudy);
-    final purpose = payPurpose(dorm: _dorm, name: app.store.prefs.value.displayName, group: app.store.selection.value.group, number: _number.text);
+    final purpose = payPurpose(dorm: _dorm, name: app.store.prefs.value.displayName, group: app.store.selection.value.group, number: _number == 0 ? '' : '$_number');
+    final own = dormOf(_number);
     return GroupedPage(title: 'Оплата', children: [
       SegmentedPill(options: const ['Общежитие', 'Обучение'], value: _dorm ? 0 : 1, height: 40, onChanged: (v) => setState(() => _dorm = v == 0)),
       const VGap(12),
@@ -168,16 +165,20 @@ class _PayPageState extends State<PayPage> {
       ),
       if (_dorm) ...[
         const VGap(16),
-        SheetField(controller: _number, hint: 'Номер общежития', onChanged: () => setState(() {})),
+        Padding(padding: const EdgeInsets.only(left: 4, bottom: 8), child: Text('Номер общежития', style: T.captionSemi.copyWith(color: c.muted))),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (final d in dorms) SheetChip(label: '${d.number}', selected: d.number == _number, onTap: () => setState(() => _number = d.number == _number ? 0 : d.number))]),
       ],
       SettingsGroup(title: 'Реквизиты', top: 16, children: [
+        if (_dorm && own != null) CopyRow(label: 'За месяц, до 31 декабря 2026', value: kopecks(own.autumn).replaceAll('\u00a0₽', '')),
         CopyRow(label: 'Назначение платежа', value: purpose),
         for (final (label, value) in payDetails) CopyRow(label: label, value: value),
       ]),
       if (_dorm)
         SettingsGroup(title: 'Телефоны', top: 16, children: [
           ContactRow(icon: 'phone', title: 'Дирекция студгородка', detail: 'ул. Артёма, 131 · $dormOffice', url: phoneLink(dormOffice)),
-          for (final d in dorms) ContactRow(icon: 'bed', title: 'Общежитие № ${d.number}', detail: '${d.address} · ${d.phone}', url: phoneLink(d.phone)),
+          for (final d in dorms)
+            if (d.phone.isNotEmpty) ContactRow(icon: 'bed', title: d.title, detail: '${d.address} · ${d.phone}', url: phoneLink(d.phone)),
+          SettingsRow(icon: 'info', title: 'Цена, заселение и правила', onTap: () => own == null ? context.open('dorms') : context.open('dorm', {'number': '$_number'})),
         ]),
       SettingsGroup(title: 'На сайте ДонНТУ', top: 16, children: [
         const ContactRow(icon: 'file', title: 'Документы об оплате', url: 'https://donntu.ru/sveden/paid_edu'),

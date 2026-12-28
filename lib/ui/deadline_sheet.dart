@@ -59,17 +59,18 @@ Future<void> syncDeadlineReminder(AppController controller, Deadline d) async {
   await native.scheduleManual(id, trigger, d.title, 'Срок: $when$subject');
 }
 
-Future<void> showDeadlineSheet(BuildContext context, {String? id, String? lessonKey, String? lessonDate, String? subject, String? kind, String? due}) {
+Future<void> showDeadlineSheet(BuildContext context, {String? id, String? lessonKey, String? lessonDate, String? subject, String? kind, String? due, String? title}) {
   final controller = context.app;
   return showAppSheet<void>(
     context,
     title: id == null ? 'Новый дедлайн' : 'Дедлайн',
-    builder: (_) => DeadlineSheetBody(controller: controller, id: id, lessonKey: lessonKey, lessonDate: lessonDate, subject: subject, kind: kind, due: due),
+    builder: (_) => DeadlineSheetBody(controller: controller, id: id, lessonKey: lessonKey, lessonDate: lessonDate, subject: subject, kind: kind, due: due, title: title),
   );
 }
 
 class DeadlineSheetBody extends StatefulWidget {
-  const DeadlineSheetBody({super.key, required this.controller, this.id, this.lessonKey, this.lessonDate, this.subject, this.kind, this.due});
+  const DeadlineSheetBody({super.key, required this.controller, this.id, this.lessonKey, this.lessonDate, this.subject, this.kind, this.due, this.title});
+  final String? title;
   final AppController controller;
   final String? id;
   final String? lessonKey;
@@ -84,7 +85,7 @@ class DeadlineSheetBody extends StatefulWidget {
 
 class _DeadlineSheetBodyState extends State<DeadlineSheetBody> {
   late final Deadline? _existing = widget.id == null ? null : widget.controller.store.deadlines.value.where((d) => d.id == widget.id).firstOrNull;
-  late final TextEditingController _title = TextEditingController(text: _existing?.title ?? '');
+  late final TextEditingController _title = TextEditingController(text: _existing?.title ?? widget.title ?? '');
   late final TextEditingController _details = TextEditingController(text: _existing?.details ?? '');
   late String _due = _existing?.due ?? widget.due ?? ymd(addDays(widget.controller.clock.value.today, 1));
   late String? _time = _existing?.time;

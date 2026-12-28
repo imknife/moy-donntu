@@ -8,7 +8,7 @@ import 'support.dart';
 
 const _discrete = 'Дискретная математика';
 
-const yearSample = YearRecap(year: 2026, from: '2026-09-01', pairs: 268, minutes: 25460, days: 82, weekdays: [50, 48, 52, 41, 47, 30, 0], busiest: '2026-10-14', busiestPairs: 5, subjects: [(name: _discrete, count: 48)], tickets: 34, deadlines: 9, studied: 400, badges: ['note-1', 'topic-10'], early: 45, room: (name: '11.243', count: 34), teacher: (name: 'Рычка О.В.', count: 40));
+const yearSample = YearRecap(year: 2026, from: '2026-09-01', pairs: 268, minutes: 25460, days: 82, weekdays: [50, 48, 52, 41, 47, 30, 0], busiest: '2026-10-14', busiestPairs: 5, walked: 18400, subjects: [(name: _discrete, count: 48)], tickets: 34, deadlines: 9, studied: 400, badges: ['note-1', 'topic-10'], early: 45, room: (name: '11.243', count: 34), teacher: (name: 'Рычка О.В.', count: 40));
 
 Map<String, Object> yearStored({String theme = 'light'}) => {
       'preferences': jsonEncode({'theme': theme, 'onboarded': true}),

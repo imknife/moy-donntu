@@ -38,6 +38,9 @@ import 'session_page.dart';
 import 'share_sheet.dart';
 import 'page_types.dart';
 import 'pay_page.dart';
+import 'dorm_pages.dart';
+import 'money_pages.dart';
+import 'quota_page.dart';
 import 'plan_page.dart';
 import 'stage3_pages.dart';
 import 'subjects_page.dart';
@@ -110,7 +113,12 @@ final Map<String, PageBuilder> pageBuilders = {
   'journal': (c, p) => const JournalPage(),
   'class': (c, p) => ClassPage(subject: _p(p, 'subject'), group: _p(p, 'group'), tab: int.tryParse(_p(p, 'tab')) ?? 0, day: _p(p, 'day')),
   'roster': (c, p) => RosterPage(group: _p(p, 'group')),
-  'pay': (c, p) => PayPage(study: p['for'] == 'study'),
+  'pay': (c, p) => PayPage(study: p['for'] == 'study', dorm: int.tryParse(_p(p, 'dorm')) ?? 0),
+  'dorms': (c, p) => const DormsPage(),
+  'dorm': (c, p) => DormPage(number: int.tryParse(_p(p, 'number')) ?? 0),
+  'quotas': (c, p) => const QuotasPage(),
+  'stipend': (c, p) => const StipendPage(),
+  'budget': (c, p) => const BudgetPage(),
   'admission': (c, p) => const AdmissionPage(),
   'directions': (c, p) => const DirectionsPage(),
   'apply': (c, p) => const ApplyPage(),

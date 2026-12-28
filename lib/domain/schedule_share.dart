@@ -86,3 +86,35 @@ String icsCalendar({required String name, required List<ShareDay> days, required
   lines.add('END:VCALENDAR');
   return '${lines.map(icsFold).join('\r\n')}\r\n';
 }
+
+typedef CalendarEvent = ({String date, String title, String detail, int? start});
+
+String icsEvents({required String name, required List<CalendarEvent> events, required DateTime now}) {
+  final lines = <String>['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Мой ДонНТУ//События//RU', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:${icsEscape(name)}'];
+  for (final e in events) {
+    final day = parseYmd(e.date)!;
+    final uid = base64Url.encode(utf8.encode(e.title)).replaceAll('=', '');
+    lines.addAll([
+      'BEGIN:VEVENT',
+      'UID:${e.date}-$uid@mydonntu.ru',
+      'DTSTAMP:${_stamp(now.toUtc())}',
+      if (e.start case final start?) ...[
+        'DTSTART:${_stamp(day.add(Duration(minutes: start - mskOffsetMin)))}',
+        'DTEND:${_stamp(day.add(Duration(minutes: start + 90 - mskOffsetMin)))}',
+      ] else ...[
+        'DTSTART;VALUE=DATE:${e.date.replaceAll('-', '')}',
+        'DTEND;VALUE=DATE:${ymd(day.add(const Duration(days: 1))).replaceAll('-', '')}',
+      ],
+      'SUMMARY:${icsEscape(e.title)}',
+      if (e.detail.isNotEmpty) 'DESCRIPTION:${icsEscape(e.detail)}',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      'DESCRIPTION:${icsEscape(e.title)}',
+      'TRIGGER:-P1D',
+      'END:VALARM',
+      'END:VEVENT',
+    ]);
+  }
+  lines.add('END:VCALENDAR');
+  return '${lines.map(icsFold).join('\r\n')}\r\n';
+}

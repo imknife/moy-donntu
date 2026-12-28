@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../domain/season.dart';
 import 'art.dart';
 import 'awake.dart';
+import 'settings_group.dart';
 import 'theme.dart';
 
 const _fall = Duration(seconds: 24);
@@ -134,6 +135,69 @@ class _SeasonSkyState extends State<SeasonSky> with SingleTickerProviderStateMix
       ),
     );
   }
+}
+
+class TopVeil extends StatelessWidget {
+  const TopVeil({super.key, required this.scrolled, required this.color, this.from = 28});
+  final ValueListenable<double> scrolled;
+  final Color color;
+  final double from;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        child: AnimatedBuilder(
+          animation: scrolled,
+          builder: (context, _) => ColoredBox(color: color.withValues(alpha: ((scrolled.value - from + 28) / 28).clamp(0.0, 1.0)), child: const SizedBox.expand()),
+        ),
+      );
+}
+
+double garlandSpace(BuildContext context) => context.pal.season == Season.newYear ? garlandRoom : 0;
+
+class SeasonTab extends StatefulWidget {
+  const SeasonTab({super.key, required this.tab, required this.index, required this.child});
+  final ValueListenable<int> tab;
+  final int index;
+  final Widget child;
+
+  @override
+  State<SeasonTab> createState() => _SeasonTabState();
+}
+
+class _SeasonTabState extends State<SeasonTab> {
+  final ValueNotifier<double> _scrolled = ValueNotifier(0);
+  late final ValueNotifier<bool> _front = ValueNotifier(widget.tab.value == widget.index);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.tab.addListener(_switched);
+  }
+
+  void _switched() => _front.value = widget.tab.value == widget.index;
+
+  @override
+  void dispose() {
+    widget.tab.removeListener(_switched);
+    _scrolled.dispose();
+    _front.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        if (context.pal.season != Season.none) Positioned.fill(child: SeasonSky(shift: _scrolled, shown: _front, depth: 170)),
+        Positioned.fill(
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (n) {
+              if (n.depth == 0 && n.metrics.axis == Axis.vertical) _scrolled.value = n.metrics.pixels;
+              return false;
+            },
+            child: widget.child,
+          ),
+        ),
+        Positioned(top: 0, left: 0, right: 0, height: MediaQuery.paddingOf(context).top, child: TopVeil(scrolled: _scrolled, color: context.pal.pageGray)),
+      ]);
 }
 
 class _SkyPainter extends CustomPainter {

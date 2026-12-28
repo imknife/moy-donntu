@@ -9,7 +9,11 @@ import 'package:flutter_lab/data/app_controller.dart';
 import 'package:flutter_lab/data/share_files.dart';
 import 'package:flutter_lab/domain/admission.dart';
 import 'package:flutter_lab/domain/journal.dart';
+import 'package:flutter_lab/domain/dorms.dart';
 import 'package:flutter_lab/domain/payments.dart';
+import 'package:flutter_lab/domain/quotas.dart';
+import 'package:flutter_lab/domain/schedule_share.dart';
+import 'package:flutter_lab/domain/stipend.dart';
 import 'package:flutter_lab/ui/admission_page.dart';
 import 'package:flutter_lab/ui/pay_page.dart';
 import 'package:flutter_lab/ui/services.dart';
@@ -91,6 +95,100 @@ void main() {
       expect((way.code.length - 17) % 4, 0);
       expect(way.code.first >> (way.code.length - 7), 0x7f);
     }
+  });
+
+  test('места по квотам складываются в общее число мест', () {
+    for (final d in directions) {
+      expect(quotaPlaces[d.id]?.total ?? 0, d.places, reason: d.id);
+    }
+    int sum(int Function(QuotaPlaces) of, bool specialist) => [for (final d in directions) if (d.specialist == specialist && quotaPlaces[d.id] != null) of(quotaPlaces[d.id]!)].reduce((a, b) => a + b);
+    expect((sum((p) => p.main, false), sum((p) => p.separate, false), sum((p) => p.special, false), sum((p) => p.target, false)), (510, 90, 155, 12));
+    expect((sum((p) => p.main, true), sum((p) => p.separate, true), sum((p) => p.special, true), sum((p) => p.target, true)), (56, 11, 20, 3));
+  });
+
+  test('права и документы собираются из ситуаций', () {
+    final child = QuotaPlan({'child'});
+    expect(child.rights, [Right.separate]);
+    expect(child.noExams, isFalse);
+    expect(child.needed, 2);
+    expect(child.ready({'q-birth', 'q-veteran', 'q-unit'}), 2);
+    final both = QuotaPlan({'loss', 'orphan'});
+    expect(both.rights, [Right.separate, Right.special, Right.priority]);
+    expect(both.noExams, isTrue);
+    expect(both.home, isTrue);
+    expect(QuotaPlan({'чужое'}).cases, isEmpty);
+    expect({for (final s in situations) s.id}.length, situations.length);
+  });
+
+  test('цена общежития и часы гостей', () {
+    final nine = dormOf(9)!;
+    expect(kopecks(nine.autumn), '218,56\u00a0₽');
+    expect(kopecks(nine.autumn * 10), '2\u00a0185,60\u00a0₽');
+    expect([for (final (_, v) in nine.parts) v].reduce((a, b) => a + b), nine.autumn);
+    expect(dormNow(17 * 60).value, 'Гости до 22:00');
+    expect(dormNow(22 * 60).value, 'Гостей сейчас не пускают');
+    expect(dormNow(23 * 60).title, 'Вход с записью в журнале до 6:00');
+    expect(dormNow(5 * 60).value, 'Гостей сейчас не пускают');
+  });
+
+  test('стипендия считается по сессии', () {
+    expect(stipendFor([('exam', 5), ('exam', 5), ('credit', 1)]), stipendBest);
+    expect(stipendFor([('exam', 5), ('exam', 4)]), stipendGood);
+    expect(stipendFor([('exam', 5), ('exam', null)]), isNull);
+    expect(stipendFor([('exam', 3), ('exam', null)]), 0);
+    expect(stipendFor([('exam', 5), ('credit', 0)]), 0);
+    expect(stipendFor(const []), isNull);
+    expect(budgetTotals({'stipend': 3500, 'food': 1000}, dorm: 219), (income: 3500, spend: 1219));
+  });
+
+  test('события уходят в календарь целым днём или в 11:00 по Москве', () {
+    final text = icsEvents(name: 'Поступление', now: DateTime.utc(2026, 12, 29), events: [(date: '2027-01-30', title: 'День', detail: '', start: 660), (date: '2027-02-06', title: 'Олимпиада', detail: '1-й этап', start: null)]);
+    expect(text, contains('DTSTART:20270130T080000Z'));
+    expect(text, contains('DTSTART;VALUE=DATE:20270206'));
+    expect(text, contains('DTEND;VALUE=DATE:20270207'));
+    expect('BEGIN:VEVENT'.allMatches(text).length, 2);
+  });
+
+  testWidgets('квоты: выбор ситуации показывает право, места и документы', (tester) async {
+    final c = await start(tester, stored: {'applicant': jsonEncode(const Applicant(picked: ['09.03.04|ФИСП']).toJson())});
+    await open(tester, '/quotas');
+    await tester.tap(find.text('Ребёнок участника СВО'));
+    await settle(tester);
+    expect(c.store.applicant.value.rights, {'child'});
+    await tester.scrollUntilVisible(find.text('Показать права'), 200, scrollable: find.byType(Scrollable).last);
+    await tester.ensureVisible(find.text('Показать права'));
+    await settle(tester);
+    await tester.tap(find.text('Показать права'));
+    await settle(tester);
+    expect(find.text('Отдельная квота'), findsOneWidget);
+    expect(find.text('Отдельная квота: 12\nобщих мест 80'), findsOneWidget);
+    expect(find.text('0 из 2'), findsOneWidget);
+    expect(find.text('Без экзаменов'), findsNothing);
+  });
+
+  testWidgets('общежитие: цена за срок и номер в назначении платежа', (tester) async {
+    final c = await start(tester);
+    await open(tester, '/dorm?number=9');
+    expect(find.text('218,56\u00a0₽'), findsOneWidget);
+    await tester.tap(find.text('10 мес.'));
+    await settle(tester);
+    expect(find.text('2\u00a0185,60\u00a0₽'), findsOneWidget);
+    await tester.tap(find.text('Оплатить'));
+    await settle(tester);
+    await tester.scrollUntilVisible(find.textContaining('общ. № 9'), 200, scrollable: find.byType(Scrollable).last);
+    expect(find.textContaining('общ. № 9'), findsOneWidget);
+    expect(c.store.applicant.value.dorm, 0);
+  });
+
+  testWidgets('бюджет: сумма сохраняется и меняет остаток', (tester) async {
+    final c = await start(tester, stored: {'applicant': jsonEncode(const Applicant(dorm: 9).toJson())});
+    await open(tester, '/budget');
+    await tester.tap(find.text('Стипендия'));
+    await settle(tester);
+    await tester.tap(find.text('3\u00a0500\u00a0₽'));
+    await settle(tester);
+    expect(c.store.applicant.value.budget, {'stipend': 3500});
+    expect(find.text('3\u00a0281\u00a0₽'), findsOneWidget);
   });
 
   testWidgets('раздел поступающим открывается до выбора группы', (tester) async {
@@ -175,10 +273,10 @@ void main() {
     await settle(tester);
   });
 
-  const pages = ['admission', 'directions', 'apply', 'admission-events', 'admission-contacts', 'first-week', 'parents', 'pay', 'pay?for=study'];
+  const pages = ['admission', 'directions', 'apply', 'admission-events', 'admission-contacts', 'first-week', 'parents', 'pay', 'pay?for=study', 'dorms', 'dorm?number=9', 'dorm?number=2', 'quotas', 'stipend', 'budget'];
 
   testWidgets('страницы помещаются на узком экране с крупным текстом', (tester) async {
-    await start(tester, size: const Size(320, 640), prefs: {'largeText': true}, stored: {'applicant': jsonEncode(const Applicant(scores: {'r': 80, 'm': 70, 'i': 90}, bonus: 5).toJson())});
+    await start(tester, size: const Size(320, 640), prefs: {'largeText': true}, stored: {'applicant': jsonEncode(const Applicant(scores: {'r': 80, 'm': 70, 'i': 90}, bonus: 5, rights: {'fighter', 'loss', 'orphan'}, dorm: 9, picked: ['09.03.04|ФИСП'], budget: {'food': 9000}).toJson())});
     for (final page in pages) {
       await open(tester, '/$page');
       expect(tester.takeException(), isNull, reason: page);
@@ -199,7 +297,7 @@ void main() {
   for (final theme in ['light', 'dark']) {
     for (final (name, size) in [('', const Size(400, 1500)), if (theme == 'light') ('-320', const Size(320, 1500))]) {
       testWidgets('снимки $theme$name', (tester) async {
-        await start(tester, size: size, prefs: {'theme': theme}, stored: {'applicant': jsonEncode(const Applicant(scores: {'r': 80, 'm': 70, 'i': 90}, bonus: 5, documents: {0, 1}, picked: ['09.03.04|ФИСП', '09.03.01|ФИСП']).toJson())});
+        await start(tester, size: size, prefs: {'theme': theme}, stored: {'applicant': jsonEncode(const Applicant(scores: {'r': 80, 'm': 70, 'i': 90}, bonus: 5, documents: {0, 1}, rights: {'child', 'orphan'}, dorm: 9, budget: {'stipend': 6000, 'family': 8000, 'food': 9000, 'road': 1500}, picked: ['09.03.04|ФИСП', '09.03.01|ФИСП']).toJson())});
         for (final page in [...pages, 'appearance', 'settings', 'links', 'plan', 'academic', 'session']) {
           await open(tester, '/$page');
           for (var i = 0; i < (page == 'plan' ? 8 : 1); i++) {
@@ -210,7 +308,7 @@ void main() {
           await tester.runAsync(() async {
             final image = await boundary.toImage();
             final data = await image.toByteData(format: ui.ImageByteFormat.png);
-            File('$dir/adm-${page.replaceAll('?for=', '-')}-$theme$name.png').writeAsBytesSync(data!.buffer.asUint8List());
+            File('$dir/adm-${page.replaceAll(RegExp(r'\?\w+='), '-')}-$theme$name.png').writeAsBytesSync(data!.buffer.asUint8List());
           });
           tester.state<NavigatorState>(find.byType(Navigator).first).pop();
           await settle(tester);
