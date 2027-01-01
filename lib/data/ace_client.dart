@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../domain/ace.dart';
+import '../domain/books.dart';
 import '../domain/cabinet_feed.dart';
 import '../domain/official.dart';
 import 'records.dart';
@@ -129,6 +130,7 @@ class AceClient {
         await records.remove(_studentKey);
         await records.remove(_feedKey);
         await records.remove(_passesKey);
+        await records.removePrefix(_booksKey(''));
       });
 
   Future<LoginResult> login({required String userName, required String password, String? captchaKey, String? captchaCode, String? otpCode}) async {
@@ -310,10 +312,30 @@ class AceClient {
       items: groupPasses([for (final x in (list.data?['passes'] as List? ?? const [])) if (x is Map) x.cast<String, dynamic>()]),
       percent: _finite(row?['percent']),
       totalHours: _finite(row?['totalHours'])?.toInt(),
+      excusedHours: _finite(row?['withReason'])?.toInt(),
+      plainHours: _finite(row?['withoutReason'])?.toInt(),
       loadedAt: _now(),
     );
     await _persist(revision, _passesKey, journal.toJson());
     return journal;
+  }
+
+  static String _booksKey(String subject) => 'personal:ds:ace:books:${subject.length}-${subject.length > 40 ? subject.substring(0, 40) : subject}';
+
+  Future<List<Book>?> cachedBooks(String subject) => _read(_booksKey(subject), (j) => j['subject'] == subject ? [for (final b in j['items'] as List) Book.fromJson(b as Map<String, dynamic>)] : throw const FormatException());
+
+  Future<List<Book>> books(String token, String subject) async {
+    final revision = _revision;
+    var found = const <Book>[];
+    for (final query in bookQueries(subject)) {
+      final r = await _call('UniversityLibrary/RpLit?page=1&pageSize=50&search=${Uri.encodeQueryComponent(query)}', token: token);
+      _ensure(revision);
+      if (r.state != 1) throw AceError(r.msg.isNotEmpty ? r.msg : 'Кабинет не отдал список литературы');
+      found = parseBooks(r.data?['items']);
+      if (found.isNotEmpty) break;
+    }
+    await _persist(revision, _booksKey(subject), {'subject': subject, 'items': [for (final b in found) b.toJson()]});
+    return found;
   }
 
   Future<ZachBook> zachBook(String token) async {

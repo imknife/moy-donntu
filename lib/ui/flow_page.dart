@@ -301,11 +301,13 @@ class FlowFact extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: _side, vertical: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Text(label, style: T.subject.copyWith(color: c.text))),
-          const SizedBox(width: 12),
-          ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.42), child: Text(value, textAlign: TextAlign.end, style: T.captionSemi.copyWith(color: c.link, height: 20 / 13))),
-        ]),
+        LayoutBuilder(
+          builder: (context, box) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: Text(label, style: T.subject.copyWith(color: c.text))),
+            const SizedBox(width: 12),
+            ConstrainedBox(constraints: BoxConstraints(maxWidth: box.maxWidth * 0.47), child: Text(value, textAlign: TextAlign.end, style: T.captionSemi.copyWith(color: c.link, height: 20 / 13))),
+          ]),
+        ),
         if (share != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -372,5 +374,130 @@ class FlowCheck extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class FlowTile {
+  const FlowTile({required this.icon, required this.title, this.value = '', this.note = '', this.onTap, this.alert = false, this.picked = false});
+  final String icon;
+  final String title;
+  final String value;
+  final String note;
+  final VoidCallback? onTap;
+  final bool alert;
+  final bool picked;
+}
+
+class FlowTiles extends StatelessWidget {
+  const FlowTiles(this.tiles, {super.key, this.columns = 2});
+  final List<FlowTile> tiles;
+  final int columns;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: LayoutBuilder(builder: (context, box) {
+        final fit = (box.maxWidth / ((columns > 2 ? 104 : 132) * scale)).floor().clamp(1, columns);
+        return Column(children: [
+          for (var i = 0; i < tiles.length; i += fit)
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+              child: IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  for (var k = 0; k < fit; k++) ...[
+                    if (k > 0) const SizedBox(width: 8),
+                    Expanded(child: i + k < tiles.length ? _TileBox(tiles[i + k]) : const SizedBox()),
+                  ],
+                ]),
+              ),
+            ),
+        ]);
+      }),
+    );
+  }
+}
+
+class _TileBox extends StatelessWidget {
+  const _TileBox(this.tile);
+  final FlowTile tile;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    final box = Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: tile.picked ? c.tint : c.background, borderRadius: rounded(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          IconPad(tile.icon, size: 40),
+          if (tile.note.isNotEmpty) Flexible(child: Padding(padding: const EdgeInsets.only(left: 6, top: 2), child: Text(tile.note, textAlign: TextAlign.end, style: T.captionSemi.copyWith(color: tile.alert ? c.danger : c.muted)))),
+        ]),
+        const SizedBox(height: 10),
+        if (tile.title.contains(' '))
+          Text(tile.title.cased, style: T.subject.copyWith(color: c.text, height: 1.2))
+        else
+          FittedBox(fit: BoxFit.scaleDown, child: Text(tile.title.cased, style: T.subject.copyWith(color: c.text, height: 1.2))),
+        if (tile.value.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(tile.value, style: T.subject.copyWith(color: c.link, fontWeight: FontWeight.w700))),
+      ]),
+    );
+    return tile.onTap == null ? box : Tap(label: [tile.title, if (tile.value.isNotEmpty) tile.value, if (tile.note.isNotEmpty) tile.note].join(', '), onTap: tile.onTap!, child: box);
+  }
+}
+
+class FlowTrack extends StatelessWidget {
+  const FlowTrack(this.steps, {super.key});
+  final List<(String, String)> steps;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        for (final (i, (icon, title)) in steps.indexed)
+          Expanded(
+            child: Column(children: [
+              Row(children: [
+                Expanded(child: Container(height: 2, color: i == 0 ? Colors.transparent : c.link)),
+                IconPad(icon, size: 44, radius: 22),
+                Expanded(child: Container(height: 2, color: i == steps.length - 1 ? Colors.transparent : c.link)),
+              ]),
+              const SizedBox(height: 6),
+              Text(title.cased, textAlign: TextAlign.center, style: T.captionSemi.copyWith(color: c.text)),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
+class FlowBar extends StatelessWidget {
+  const FlowBar({super.key, required this.title, required this.detail, required this.value, required this.share, this.onTap});
+  final String title;
+  final String detail;
+  final String value;
+  final double share;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Expanded(child: Text(title.cased, style: T.subject.copyWith(color: c.text))),
+          const SizedBox(width: 10),
+          Text(value, style: T.heading.copyWith(color: c.link)),
+        ]),
+        const SizedBox(height: 6),
+        ClipRRect(borderRadius: rounded(4), child: LinearProgressIndicator(value: share, minHeight: 8, color: c.link, backgroundColor: c.tint)),
+        const SizedBox(height: 4),
+        Text(detail.cased, style: T.caption.copyWith(color: c.muted)),
+      ]),
+    );
+    return onTap == null ? body : Tap(label: '$title, $value, $detail', onTap: onTap!, child: body);
   }
 }

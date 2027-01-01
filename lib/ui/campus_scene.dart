@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../domain/campus_map.dart';
+import '../domain/campus_plans.dart';
 import 'theme.dart';
 
 int _mix(Color a, Color b, double t) => Color.lerp(a, b, t)!.toARGB32();
@@ -29,7 +30,7 @@ class SceneColors {
 }
 
 class SceneMesh {
-  SceneMesh(this.view, this.colors, {required this.marked, this.cut, this.floor}) {
+  SceneMesh(this.view, this.colors, {required this.marked, this.cut, this.floor, this.pick}) {
     final order = [for (final b in campusBlocks) (view.flat(b.center).dy, b)]..sort((a, b) => a.$1.compareTo(b.$1));
     if (view.lift > 0.02) {
       final shadow = colors.shadow.toARGB32();
@@ -51,6 +52,7 @@ class SceneMesh {
   final Set<String> marked;
   final String? cut;
   final int? floor;
+  final PlanRoom? pick;
   late final ui.Vertices solids;
   ui.Vertices? _shadows;
 
@@ -73,20 +75,32 @@ class SceneMesh {
     return out;
   }
 
-  int _dot(Offset flat, int tone) {
+  int _dot(Offset flat, int tone) => _put(flat.dx, flat.dy, tone);
+
+  int _put(double x, double y, int tone) {
     _at
-      ..add(flat.dx)
-      ..add(flat.dy);
+      ..add(x)
+      ..add(y);
     _tone.add(tone);
     return _tone.length - 1;
   }
 
   void _quad(Offset a, Offset b, double low, double high, int top, int bottom) {
-    final i = _dot(view.flat(a, high), top);
-    _dot(view.flat(b, high), top);
-    _dot(view.flat(b, low), bottom);
-    _dot(view.flat(a, low), bottom);
-    _use.addAll([i, i + 1, i + 2, i, i + 2, i + 3]);
+    _pane(view.flat(a), view.flat(b), low * view.lift, high * view.lift, top, bottom);
+  }
+
+  void _pane(Offset a, Offset b, double low, double high, int top, int bottom) {
+    final i = _put(a.dx, a.dy - high, top);
+    _put(b.dx, b.dy - high, top);
+    _put(b.dx, b.dy - low, bottom);
+    _put(a.dx, a.dy - low, bottom);
+    _use
+      ..add(i)
+      ..add(i + 1)
+      ..add(i + 2)
+      ..add(i)
+      ..add(i + 2)
+      ..add(i + 3);
   }
 
   void _face(Block b, double z, int tone, [Offset shift = Offset.zero]) {
@@ -132,7 +146,7 @@ class SceneMesh {
     if (view.lift > 0.02) {
       for (final (p, q, t) in _walls(b)) {
         final tone = _mix(colors.lit, colors.shade, t);
-        _quad(p, q, 0, b.height, tone, tone);
+        _quad(p, q, 0, b.height, tone, _mix(Color(tone), Colors.black, colors.dark ? 0.28 : 0.1));
       }
     }
     _face(b, b.height, (view.lift > 0.02 ? colors.roof : colors.lit).toARGB32());
@@ -141,10 +155,16 @@ class SceneMesh {
   void _storeys(Block b, double top, bool on) {
     for (final (p, q, t) in _walls(b)) {
       final tone = _mix(on ? colors.onLit : colors.campusLit, on ? colors.onShade : colors.campusShade, t);
-      final line = _mix(Color(tone), colors.dark ? Colors.black : Colors.white, colors.dark ? 0.35 : 0.55);
-      _quad(p, q, 0, top, tone, tone);
-      for (var z = floorHeight; z < top - 0.1; z += floorHeight) {
-        _quad(p, q, z - 0.28, z + 0.28, line, line);
+      final glass = _mix(Color(tone), colors.dark ? const Color(0xFFFFE3A3) : Colors.white, colors.dark ? (on ? 0.62 : 0.34) : 0.6);
+      _quad(p, q, 0, top, tone, _mix(Color(tone), Colors.black, colors.dark ? 0.34 : 0.16));
+      final size = (q - p).distance;
+      final count = size < 5 ? 0 : (size / 4.2).floor();
+      final from = view.flat(p), step = (view.flat(q) - from) / max(1, count).toDouble();
+      for (var i = 0; i < count; i++) {
+        final a = from + step * (i + 0.24), c = from + step * (i + 0.76);
+        for (var z = 0.0; z < top - 0.1; z += floorHeight) {
+          _pane(a, c, (z + 1) * view.lift, (z + floorHeight - 0.75) * view.lift, glass, glass);
+        }
       }
     }
   }
@@ -156,16 +176,59 @@ class SceneMesh {
     _rim(b, b.height, on ? 1.3 : 0.9, _mix(on ? colors.onRoof : colors.campusRoof, colors.edge, on ? 1 : 0.7));
   }
 
-  void _open(Block b, int floor) {
+  void _rooms(FloorPlan plan, double base) {
+    const tall = 1.1;
+    final raised = view.lift > 0.02;
+    final quiet = Color.alphaBlend(colors.edge.withValues(alpha: colors.dark ? 0.3 : 0.16), colors.plate);
+    final soft = Color.alphaBlend(colors.edge.withValues(alpha: colors.dark ? 0.16 : 0.07), colors.plate);
+    final near = [...plan.rooms]..sort((a, b) => view.flat(a.area.center).dy.compareTo(view.flat(b.area.center).dy));
+    for (final r in near) {
+      if (r.kind == PlanKind.stairs) {
+        _steps(r.area, base, quiet.toARGB32());
+        continue;
+      }
+      final top = r == pick ? colors.edge : (r.kind == PlanKind.toilet ? soft : quiet);
+      if (raised) {
+        for (final (p, q, t) in _walls(r.block)) {
+          final tone = _mix(Color.lerp(top, colors.edge, 0.28)!, Color.lerp(top, colors.edge, 0.5)!, t);
+          _quad(p, q, base, base + tall, tone, tone);
+        }
+      }
+      _face(r.block, base + (raised ? tall : 0), top.toARGB32());
+    }
+  }
+
+  void _steps(Rect area, double z, int tone) {
+    final tallWay = area.height > area.width;
+    final size = tallWay ? area.height : area.width;
+    final count = max(3, (size / 0.9).round());
+    for (var i = 0; i < count; i++) {
+      final a = size * (i + 0.15) / count, b = size * (i + 0.65) / count;
+      final step = tallWay ? Rect.fromLTRB(area.left, area.top + a, area.right, area.top + b) : Rect.fromLTRB(area.left + a, area.top, area.left + b, area.bottom);
+      final k = _dot(view.flat(step.topLeft, z), tone);
+      _dot(view.flat(step.topRight, z), tone);
+      _dot(view.flat(step.bottomRight, z), tone);
+      _dot(view.flat(step.bottomLeft, z), tone);
+      _use.addAll([k, k + 1, k + 2, k, k + 2, k + 3]);
+    }
+  }
+
+  void _open(Block whole, int floor) {
     final base = floorBase(floor);
     const wall = 1.7;
-    if (view.lift > 0.02 && base > 0) _storeys(b, base, true);
+    if (view.lift > 0.02 && base > 0) _storeys(whole, base, true);
+    final plan = planOf(whole.id, floor);
+    final b = plan?.outline ?? whole;
+    if (plan != null) _face(whole, base, colors.campusRoof.toARGB32());
     _face(b, base, colors.plate.toARGB32());
     if (view.lift > 0.02) {
       for (final (p, q, t) in _walls(b, back: true)) {
         final tone = _mix(colors.onRoof, colors.onLit, t);
         _quad(p, q, base, base + wall, tone, tone);
       }
+    }
+    if (plan != null) _rooms(plan, base);
+    if (view.lift > 0.02) {
       for (final (p, q, t) in _walls(b)) {
         final tone = _mix(colors.onLit, colors.onShade, t);
         _quad(p, q, base, base + wall, tone, tone);

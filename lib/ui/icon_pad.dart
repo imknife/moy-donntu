@@ -45,6 +45,23 @@ const _hues = <String, Hue>{
   'compass': Hue.red,
   'food': Hue.amber,
   'walk': Hue.green,
+  'baby': Hue.pink,
+  'fire': Hue.red,
+  'health': Hue.red,
+  'heart': Hue.pink,
+  'rings': Hue.amber,
+  'access': Hue.blue,
+  'shield': Hue.green,
+  'drop': Hue.red,
+  'coins': Hue.amber,
+  'medal': Hue.amber,
+  'sport': Hue.indigo,
+  'work': Hue.indigo,
+  'music': Hue.violet,
+  'mind': Hue.violet,
+  'camera': Hue.teal,
+  'user': Hue.blue,
+  'academic': Hue.teal,
 };
 
 (Color, Color) iconPair(Pal c, String icon) {

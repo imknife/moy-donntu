@@ -111,8 +111,9 @@ int plannedOrder(PlannedEvent a, PlannedEvent b) {
 }
 
 class SessionBook {
-  const SessionBook({this.from = '', this.to = '', this.groups = const {}});
+  const SessionBook({this.from = '', this.to = '', this.groups = const {}, this.calendars = const {}});
   static const empty = SessionBook();
+  final Map<String, AcademicCalendar> calendars;
   final String from;
   final String to;
   final Map<String, List<PlannedEvent>> groups;
@@ -122,6 +123,14 @@ class SessionBook {
         to: j['to'] as String? ?? '',
         groups: {
           for (final e in ((j['groups'] as Map?) ?? const {}).entries) e.key as String: [for (final x in e.value as List) PlannedEvent.fromJson(x as Map<String, dynamic>)],
+        },
+        calendars: {
+          for (final c in (j['calendars'] as List?) ?? const [])
+            for (final g in (c as Map)['groups'] as List)
+              g as String: AcademicCalendar(
+                periods: [for (final p in c['periods'] as List) Period(kind: (p as Map)['kind'] as String, from: p['from'] as String, to: p['to'] as String)],
+                holidays: publicHolidays,
+              ),
         },
       );
 
@@ -140,7 +149,7 @@ class SessionBook {
   }
 
   AcademicCalendar? calendarFor(GroupPackage pkg) {
-    final published = pkg.calendar;
+    final published = pkg.calendar ?? calendars[pkg.code];
     final start = pkg.semesterStart;
     if (published != null) return start == null ? published : _withoutNextSemester(published, start);
     final first = parseYmd(from);

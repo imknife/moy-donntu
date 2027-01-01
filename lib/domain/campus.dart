@@ -104,6 +104,10 @@ double lineLength(List<LngLat> line) {
   return sum;
 }
 
+enum RouteSide { yard, street }
+
+RouteSide doorSide(String door) => const {'e1s', 'e2s', 'e8n', 'e9s', 'e11'}.contains(door) ? RouteSide.street : RouteSide.yard;
+
 class _Link {
   const _Link(this.to, this.meters, this.line, this.through);
   final String to;
@@ -128,16 +132,18 @@ final Map<String, List<_Link>> _graph = () {
 }();
 
 class CampusPathRoute {
-  const CampusPathRoute(this.nodes, this.coordinates, this.meters);
+  const CampusPathRoute(this.nodes, this.coordinates, this.meters, [this.inside = const {}]);
+  final Set<int> inside;
   final List<String> nodes;
   final List<LngLat> coordinates;
   final int meters;
 }
 
-CampusPathRoute? campusPathRoute(Object from, Object to) {
-  final starts = campusEntrances(from);
-  final goals = campusEntrances(to).toSet();
+CampusPathRoute? campusPathRoute(Object from, Object to, {RouteSide? side}) {
+  final starts = [for (final d in campusEntrances(from)) if (side == null || doorSide(d) == side) d];
+  final goals = {for (final d in campusEntrances(to)) if (side == null || doorSide(d) == side) d};
   if ('$from' == '$to' || starts.isEmpty || goals.isEmpty) return null;
+  if (side != null) return _shortest(starts, goals, false);
   return _shortest(starts, goals, false) ?? _shortest(starts, goals, true);
 }
 
@@ -176,10 +182,12 @@ CampusPathRoute? _shortest(List<String> starts, Set<String> goals, bool through)
     node = step.node;
   }
   final coordinates = <LngLat>[];
+  final inside = <int>{};
   for (final part in parts) {
+    if (part.through) inside.add(math.max(0, coordinates.length - 1));
     coordinates.addAll(coordinates.isNotEmpty ? part.line.skip(1) : part.line);
   }
-  return CampusPathRoute(nodes, coordinates, dist[goal]!.round());
+  return CampusPathRoute(nodes, coordinates, dist[goal]!.round(), inside);
 }
 
 const walkMetersPerMinute = 80;

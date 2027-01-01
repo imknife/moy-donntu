@@ -273,7 +273,7 @@ void main() {
     await settle(tester);
   });
 
-  const pages = ['admission', 'directions', 'apply', 'admission-events', 'admission-contacts', 'first-week', 'parents', 'pay', 'pay?for=study', 'dorms', 'dorm?number=9', 'dorm?number=2', 'quotas', 'stipend', 'budget'];
+  const pages = ['admission', 'directions', 'apply', 'admission-events', 'admission-contacts', 'first-week', 'parents', 'pay', 'pay?for=study', 'dorms', 'dorm?number=9', 'dorm?number=2', 'quotas', 'stipend', 'budget', 'aid', 'aid-ground?id=16', 'help', 'library', 'books'];
 
   testWidgets('страницы помещаются на узком экране с крупным текстом', (tester) async {
     await start(tester, size: const Size(320, 640), prefs: {'largeText': true}, stored: {'applicant': jsonEncode(const Applicant(scores: {'r': 80, 'm': 70, 'i': 90}, bonus: 5, rights: {'fighter', 'loss', 'orphan'}, dorm: 9, picked: ['09.03.04|ФИСП'], budget: {'food': 9000}).toJson())});

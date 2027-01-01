@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/schedule_model.dart';
 import '../domain/admission.dart';
 import '../domain/dorms.dart';
+import '../domain/models.dart';
 import '../domain/session_result.dart';
 import '../domain/stipend.dart';
+import '../domain/time_utils.dart';
 import 'admission_page.dart' show money;
+import 'aid_page.dart';
 import 'common.dart';
 import 'flow_page.dart';
 import 'pay_page.dart';
@@ -18,6 +22,16 @@ int? stipendOf(SessionTotals totals) => stipendFor([for (final r in totals.rows)
 
 String stipendLabel(int value) => value == 0 ? 'Не будет из-за тройки или долга' : '${money(value)} в месяц';
 
+DateTime? _scholarshipDue(ScheduleModel? model, DateTime today) {
+  for (final p in model?.pkg.calendar?.periods ?? const <Period>[]) {
+    final end = p.kind == 'exams' ? parseYmd(p.to) : null;
+    if (end == null) continue;
+    final due = addDays(end, 7);
+    if (!due.isBefore(today) && due.difference(today).inDays < 60) return due;
+  }
+  return null;
+}
+
 class StipendPage extends StatelessWidget {
   const StipendPage({super.key});
 
@@ -25,7 +39,7 @@ class StipendPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.app;
     return ListenableBuilder(
-      listenable: Listenable.merge([app.model, app.store.results, app.clock]),
+      listenable: Listenable.merge([app.model, app.store.results, app.store.deadlines, app.clock]),
       builder: (context, _) {
         final model = app.model.value;
         final totals = SessionTotals(model == null ? const [] : resultRows(model, app.store.results.value, app.clock.value.today));
@@ -38,11 +52,22 @@ class StipendPage extends StatelessWidget {
               value: value == null ? 'Прикинуть по оценкам' : 'Итог сессии',
               onTap: () => context.open('results'),
             ),
-          for (final (sum, title, detail) in stipends) FlowLine(title: title, detail: detail, end: money(sum)),
+          for (final (i, (sum, title, detail)) in stipends.indexed)
+            FlowBar(title: title, detail: stipendHints[i], value: money(sum), share: sum / stipends.last.$1, onTap: () => showAppSheet<void>(context, title: title, builder: (_) => FlowNote('$detail. ${money(sum)} в месяц'))),
           const FlowRule(),
-          FlowLine(icon: 'people', title: 'Льготы и квоты', detail: 'Кому положена социальная поддержка', onTap: () => context.open('quotas')),
-          FlowLine(icon: 'wallet', title: 'Бюджет месяца', onTap: () => context.open('budget')),
-          FlowLine(icon: 'file', title: 'Приказ о размерах', onTap: () => openLink(context, stipendUrl)),
+          if (_scholarshipDue(model, app.clock.value.today) case final due?)
+            FlowLine(
+              icon: 'deadline',
+              title: 'Подать на повышенную',
+              detail: 'Документы в деканат до ${formatDayDate(due)}${hasDeadline(app, 'pgas-${ymd(due)}') ? ', в дедлайнах' : ''}',
+              onTap: () => toggleDeadline(context, id: 'pgas-${ymd(due)}', title: 'Подать на повышенную стипендию', due: due, details: 'Заявление и документы в деканат'),
+            ),
+          FlowTiles([
+            FlowTile(icon: 'coins', title: 'Матподдержка', onTap: () => context.open('aid')),
+            FlowTile(icon: 'shield', title: 'Льготы и квоты', onTap: () => context.open('quotas')),
+            FlowTile(icon: 'chart', title: 'Бюджет месяца', onTap: () => context.open('budget')),
+            FlowTile(icon: 'file', title: 'Приказ о размерах', onTap: () => openLink(context, stipendUrl)),
+          ]),
           FlowLine(icon: 'link', title: 'Стипендии и поддержка на сайте', onTap: () => openLink(context, grantsUrl)),
         ]);
       },

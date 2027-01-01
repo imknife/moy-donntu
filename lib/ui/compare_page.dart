@@ -209,6 +209,7 @@ class SubjectPage extends StatelessWidget {
             MenuRow(icon: 'exam', title: 'Подготовка к экзамену', onTap: () => context.open('exam', {'subject': name})),
             MenuRow(icon: 'gradebook', title: 'Оценки', onTap: () => context.open('gradebook')),
             MenuRow(icon: 'check', title: 'Пропуски', onTap: () => showMissesSheet(context, name)),
+            MenuRow(icon: 'knowledge', title: 'Книги и методички', onTap: () => context.open('books', {'subject': name})),
             MenuRow(icon: 'pencil', title: 'Имя, цвет и лабораторные', detail: cardOf(app.store.subjects.value, name).labsTotal > 0 ? 'Сдано ${cardOf(app.store.subjects.value, name).labsDone} из ${cardOf(app.store.subjects.value, name).labsTotal}' : null, onTap: () => showSubjectSheet(context, name)),
           ]),
           if (teachers.isNotEmpty) ...[

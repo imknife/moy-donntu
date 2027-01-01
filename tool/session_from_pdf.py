@@ -1,4 +1,5 @@
 import json
+import pathlib
 import re
 import sys
 
@@ -87,6 +88,9 @@ def main(pdf, credits, changes, seed, target):
     if set(groups) != known:
         sys.exit(f'лишние {sorted(set(groups) - known)}, нет {sorted(known - set(groups))}')
     data = {'from': '2027-01-11', 'to': '2027-01-30', 'groups': {k: groups[k] for k in sorted(groups)}}
+    before = pathlib.Path(target)
+    if before.exists():
+        data['calendars'] = json.loads(before.read_text(encoding='utf-8')).get('calendars', [])
     with open(target, 'w', encoding='utf-8', newline='\n') as f:
         json.dump(data, f, ensure_ascii=False, separators=(',', ':'))
     exams = sum(1 for rows in groups.values() for r in rows if r['kind'] == 'exam')

@@ -15,6 +15,8 @@ const stipends = <(int, String, String)>[
   (30000, 'Президента РФ', 'По конкурсу'),
 ];
 
+const stipendHints = ['Без троек', 'Всё на «отлично»', 'Учёба, наука, спорт', '1 и 2 курс', 'Конкурс', 'Конкурс'];
+
 int? stipendFor(Iterable<(String, int?)> rows) {
   final marks = [for (final (kind, mark) in rows) if (kind == 'exam') mark];
   final credits = [for (final (kind, mark) in rows) if (kind == 'credit') mark];

@@ -326,7 +326,7 @@ class _AttendancePageState extends State<AttendancePage> {
                 ]),
               ),
               if (journal != null) ...[
-                SectionLabel('В журнале · ${hoursLabel(journal.hours)}'),
+                SectionLabel('В журнале · ${hoursLabel(journal.hours)}${(journal.excusedHours ?? 0) > 0 && journal.plainHours != null ? ', без причины ${journal.plainHours}' : ''}'),
                 SettingsGroup(top: 0, children: [
                   if (journal.items.isEmpty) const SettingsRow(title: 'Пропусков нет'),
                   for (final p in journal.items.take(20))

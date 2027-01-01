@@ -21,6 +21,7 @@ import 'material_files.dart';
 import 'records.dart';
 import 'resources.dart';
 import 'native_bridge.dart';
+import 'news.dart';
 import 'schedule_model.dart';
 import 'secret_store.dart';
 import 'share_files.dart';
@@ -61,6 +62,7 @@ class AppController {
     AceClient? ace,
     MaterialFiles? files,
     NativeBridge? native,
+    NewsService? news,
     this.sharing = const PlatformSharing(),
   })  : native = native ?? const NoNativeBridge(),
         model = ValueNotifier(null),
@@ -71,6 +73,7 @@ class AppController {
     final recordStore = records ?? MemoryRecords();
     final apiClient = api ?? ApiClient(null);
     hub = ResourceHub(api: apiClient, records: recordStore, seed: SeedStore(bytes));
+    this.news = news ?? NewsService(recordStore, clock: () => this.clock.now().millisecondsSinceEpoch);
     updates = UpdateService(native: this.native, prefs: store.prefs, apiUrl: apiClient.baseUrl);
     auth = AuthService(
       ace: ace ?? AceClient(baseUrl: AppConfig.aceUrl, secrets: secretStore, records: recordStore),
@@ -214,6 +217,7 @@ class AppController {
   final NativeBridge native;
   final Sharing sharing;
   late final ResourceHub hub;
+  late final NewsService news;
   late final AuthService auth;
   late final UpdateService updates;
   final Map<String, String> names = {};

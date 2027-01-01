@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui' show Offset, Rect;
 
 import 'campus.dart';
+import 'campus_data.dart';
 import 'campus_map_data.dart';
 import 'campus_places.dart';
 
@@ -211,7 +212,7 @@ String? buildingAt(Offset point, {double reach = 0}) {
   return best;
 }
 
-List<Offset> routeLine(String from, String to) => [for (final p in campusPathRoute(from, to)?.coordinates ?? const <LngLat>[]) toMeters(p)];
+final List<Offset> campusGates = [for (final p in gates) toMeters((p.$2, p.$1))];
 
 final List<Offset> campusDoors = [
   for (final id in campusShapes.keys)

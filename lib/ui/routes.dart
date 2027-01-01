@@ -5,6 +5,10 @@ import '../data/session_items.dart';
 import '../domain/brand.dart';
 import '../domain/time_utils.dart';
 import 'admission_page.dart';
+import 'aid_page.dart';
+import 'books_page.dart';
+import 'help_page.dart';
+import 'news_page.dart';
 import 'appearance_page.dart';
 import 'common.dart';
 import 'deadlines_page.dart';
@@ -119,6 +123,13 @@ final Map<String, PageBuilder> pageBuilders = {
   'quotas': (c, p) => const QuotasPage(),
   'stipend': (c, p) => const StipendPage(),
   'budget': (c, p) => const BudgetPage(),
+  'aid': (c, p) => const AidPage(),
+  'aid-ground': (c, p) => AidGroundPage(id: int.tryParse(_p(p, 'id')) ?? 0),
+  'help': (c, p) => const HelpPage(),
+  'library': (c, p) => const LibraryPage(),
+  'books': (c, p) => BooksPage(subject: _p(p, 'subject')),
+  'news': (c, p) => const NewsPage(),
+  'news-item': (c, p) => NewsItemPage(id: _p(p, 'id')),
   'admission': (c, p) => const AdmissionPage(),
   'directions': (c, p) => const DirectionsPage(),
   'apply': (c, p) => const ApplyPage(),

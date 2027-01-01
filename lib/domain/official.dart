@@ -77,8 +77,10 @@ class OfficialPass {
 }
 
 class PassJournal {
-  const PassJournal({required this.items, this.percent, this.totalHours, this.loadedAt = 0});
+  const PassJournal({required this.items, this.percent, this.totalHours, this.excusedHours, this.plainHours, this.loadedAt = 0});
   final List<OfficialPass> items;
+  final int? excusedHours;
+  final int? plainHours;
   final num? percent;
   final int? totalHours;
   final int loadedAt;
@@ -89,10 +91,12 @@ class PassJournal {
         items: [for (final p in (j['items'] as List? ?? const [])) OfficialPass.fromJson((p as Map).cast<String, dynamic>())],
         percent: j['percent'] as num?,
         totalHours: (j['totalHours'] as num?)?.toInt(),
+        excusedHours: (j['excusedHours'] as num?)?.toInt(),
+        plainHours: (j['plainHours'] as num?)?.toInt(),
         loadedAt: (j['loadedAt'] as num?)?.toInt() ?? 0,
       );
 
-  Map<String, dynamic> toJson() => {'items': [for (final p in items) p.toJson()], 'percent': percent, 'totalHours': totalHours, 'loadedAt': loadedAt};
+  Map<String, dynamic> toJson() => {'items': [for (final p in items) p.toJson()], 'percent': percent, 'totalHours': totalHours, 'excusedHours': excusedHours, 'plainHours': plainHours, 'loadedAt': loadedAt};
 }
 
 String plainDiscipline(String name) => name.replaceFirst(RegExp(r',?\s*п/г\s*\d+\s*$', caseSensitive: false), '').trim();

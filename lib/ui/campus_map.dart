@@ -7,7 +7,11 @@ import 'package:flutter/physics.dart';
 
 import '../domain/campus_map.dart';
 import '../domain/campus_map_data.dart';
+import '../domain/campus_plans.dart';
+import '../domain/campus_places.dart' show foodPlaces;
+import '../domain/campus_walk.dart';
 import 'campus_scene.dart';
+import 'icons.dart';
 import 'motion.dart';
 import 'theme.dart';
 
@@ -67,7 +71,7 @@ class RoomPin {
 }
 
 class CampusMap extends StatefulWidget {
-  const CampusMap({super.key, required this.camera, required this.onTap, this.onPlate, this.selected, this.from, this.to, this.floor, this.pins = const [], this.padding = EdgeInsets.zero});
+  const CampusMap({super.key, required this.camera, required this.onTap, this.onPlate, this.selected, this.from, this.to, this.route = RouteShape.none, this.leg, this.onTour, this.floor, this.pins = const [], this.padding = EdgeInsets.zero});
   final MapCamera camera;
   final void Function(String? building) onTap;
   final bool Function(Offset world, double reach)? onPlate;
@@ -76,6 +80,9 @@ class CampusMap extends StatefulWidget {
   final String? selected;
   final String? from;
   final String? to;
+  final RouteShape route;
+  final List<Offset>? leg;
+  final void Function(bool on)? onTour;
   final EdgeInsets padding;
 
   @override
@@ -94,28 +101,32 @@ class CampusMapState extends State<CampusMap> with TickerProviderStateMixin {
   Duration _lastTap = Duration.zero;
   Offset _lastSpot = Offset.zero;
   final Stopwatch _watch = Stopwatch()..start();
-  List<Offset> _route = const [];
+  late final AnimationController _walk = AnimationController(vsync: this)..addListener(_stride);
+  late Trail _trail = Trail(widget.route.points);
+  Duration _paced = Duration.zero;
+  double _length = 0, _closeUp = 1;
   bool _placed = false;
 
   MapCamera get _camera => widget.camera;
 
   @override
-  void initState() {
-    super.initState();
-    _route = _line();
-  }
-
-  @override
   void didUpdateWidget(CampusMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.from != widget.from || oldWidget.to != widget.to) {
-      _route = _line();
-      if (_route.isNotEmpty && context.motionEnabled) {
+    final moved = !listEquals(oldWidget.route.points, widget.route.points);
+    if (moved) {
+      stopTour();
+      _trail = Trail(widget.route.points);
+    }
+    if (oldWidget.from != widget.from || oldWidget.to != widget.to || moved) {
+      if (!widget.route.isEmpty && context.motionEnabled) {
         _draw.forward(from: 0);
       } else {
         _draw.value = 1;
       }
       focus();
+    } else if (!listEquals(oldWidget.leg, widget.leg)) {
+      stopTour();
+      widget.leg == null ? focus() : _fitPoints(widget.leg!, 22, true);
     } else if (widget.selected != null && (oldWidget.selected != widget.selected || (oldWidget.floor == null) != (widget.floor == null))) {
       focus();
     }
@@ -126,10 +137,57 @@ class CampusMapState extends State<CampusMap> with TickerProviderStateMixin {
     _fly.dispose();
     _glide.dispose();
     _draw.dispose();
+    _walk.dispose();
     super.dispose();
   }
 
-  List<Offset> _line() => widget.from == null || widget.to == null ? const [] : routeLine(widget.from!, widget.to!);
+  void tour() {
+    if (widget.route.isEmpty || !context.motionEnabled) return;
+    _fly.stop();
+    _glide.stop();
+    _draw.value = 1;
+    _length = _trail.length;
+    _closeUp = _length < 700 ? 3.2 : 1.7;
+    _paced = _watch.elapsed;
+    widget.onTour?.call(true);
+    _walk
+      ..duration = Duration(milliseconds: (_length * 1000 / (_length < 700 ? 24 : 75)).clamp(5000, 32000).round())
+      ..forward(from: 0).then((_) {
+        if (!mounted) return;
+        _walk.value = 0;
+        widget.onTour?.call(false);
+        _aim(mapTurn, mapLean, true);
+      });
+  }
+
+  void endTour() {
+    stopTour();
+    _aim(mapTurn, mapLean, true);
+  }
+
+  void stopTour() {
+    if (!_walk.isAnimating) return;
+    _walk
+      ..stop()
+      ..value = 0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onTour?.call(false);
+    });
+  }
+
+  void _stride() {
+    if (!_walk.isAnimating) return;
+    final now = _watch.elapsed;
+    final k = 1 - exp(-(now - _paced).inMicroseconds / 1e6 * 3.2);
+    _paced = now;
+    final meters = _walk.value * _length;
+    final bearing = _camera.bearing + turned(-pi / 2 - _trail.facing(meters, _length < 700 ? 16 : 45) - _camera.bearing) * k;
+    final pitch = _camera.pitch + (mapLean - _camera.pitch) * k;
+    final scale = _camera.scale * pow(_closeUp / _camera.scale, k);
+    final middle = widget.padding.deflateRect(Offset.zero & _camera.view).center;
+    final goal = _camera.centerFor(_trail.at(meters), middle, scale, Projection(bearing, pitch));
+    _camera.set(Offset.lerp(_camera.center, goal, min(1, k * 2.4))!, scale, bearing: bearing, pitch: pitch);
+  }
 
   String? get _cut => widget.floor == null ? null : widget.to ?? widget.selected;
 
@@ -145,7 +203,7 @@ class CampusMapState extends State<CampusMap> with TickerProviderStateMixin {
   }
 
   void _aim(double bearing, double pitch, bool animate, {bool slow = false}) {
-    if (_route.isNotEmpty) return _fitPoints([for (final id in [widget.from, widget.to]) ...?campusShapes[id], ..._route], 12, animate, bearing: bearing, pitch: pitch, slow: slow);
+    if (!widget.route.isEmpty) return _fitPoints([for (final id in [widget.from, widget.to]) ...?campusShapes[id], ...widget.route.points], 12, animate, bearing: bearing, pitch: pitch, slow: slow);
     final id = widget.selected ?? widget.to ?? widget.from;
     final shape = campusShapes[id];
     _fitPoints(shape ?? [for (final e in campusShapes.entries) if (e.key != '11') ...e.value], shape == null ? 10 : (widget.floor == null ? 46 : 14), animate, bearing: bearing, pitch: pitch, slow: slow);
@@ -171,6 +229,7 @@ class CampusMapState extends State<CampusMap> with TickerProviderStateMixin {
   }
 
   void _moveTo(Offset center, double scale, bool animate, {double? bearing, double? pitch, bool slow = false}) {
+    stopTour();
     _glide.stop();
     _fly.stop();
     if (!animate || !context.motionEnabled) return _camera.set(center, scale, bearing: bearing, pitch: pitch);
@@ -231,6 +290,7 @@ class CampusMapState extends State<CampusMap> with TickerProviderStateMixin {
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) => _tap(d.localPosition),
           onScaleStart: (d) {
+            stopTour();
             _fly.stop();
             _glide.stop();
             _pinch = _camera.scale;
@@ -255,7 +315,7 @@ class CampusMapState extends State<CampusMap> with TickerProviderStateMixin {
             _start = _camera.center;
             _glide.animateWith(FrictionSimulation(0.015, 0, min(v.distance, 4000)));
           },
-          child: RepaintBoundary(child: CustomPaint(size: size, painter: _MapPainter(_camera, _draw, pal, _route, widget.selected, widget.from, widget.to, _cut, widget.floor, widget.pins))),
+          child: RepaintBoundary(child: CustomPaint(size: size, painter: _MapPainter(_camera, _draw, _walk, pal, widget.route, _trail, widget.leg, widget.selected, widget.from, widget.to, _cut, widget.floor, widget.pins))),
         ),
       );
     });
@@ -298,13 +358,14 @@ class _Layers {
   late final ui.Picture picture;
   late final Color land;
   final Map<(String, double, Color, FontWeight), TextPainter> _texts = {};
+  final Map<(String, double, Color), TextPainter> _signs = {};
   late final SceneColors _colors = SceneColors(pal);
   SceneMesh? _mesh;
 
-  SceneMesh mesh(Projection look, Set<String> marked, String? cut, int? floor) {
+  SceneMesh mesh(Projection look, Set<String> marked, String? cut, int? floor, PlanRoom? pick) {
     final old = _mesh;
-    if (old != null && old.view.bearing == look.bearing && old.view.pitch == look.pitch && setEquals(old.marked, marked) && old.cut == cut && old.floor == floor) return old;
-    final fresh = SceneMesh(look, _colors, marked: marked, cut: cut, floor: floor);
+    if (old != null && old.view.bearing == look.bearing && old.view.pitch == look.pitch && setEquals(old.marked, marked) && old.cut == cut && old.floor == floor && old.pick == pick) return old;
+    final fresh = SceneMesh(look, _colors, marked: marked, cut: cut, floor: floor, pick: pick);
     old?.dispose();
     return _mesh = fresh;
   }
@@ -318,6 +379,14 @@ class _Layers {
         text: TextSpan(text: value, style: TextStyle(fontFamily: 'Onest', fontSize: size, height: 1.2, color: color, fontWeight: weight)),
         textDirection: TextDirection.ltr,
       )..layout());
+
+  TextPainter sign(String name, double size, Color color) {
+    final icon = iconRegistry[name]!;
+    return _signs[(name, size, color)] ??= (TextPainter(
+      text: TextSpan(text: String.fromCharCode(icon.codePoint), style: TextStyle(fontFamily: icon.fontFamily, package: icon.fontPackage, fontSize: size, height: 1, color: color)),
+      textDirection: TextDirection.ltr,
+    )..layout());
+  }
 
   static final List<_Layers> _kept = [];
 
@@ -333,11 +402,14 @@ class _Layers {
 }
 
 class _MapPainter extends CustomPainter {
-  _MapPainter(this.camera, this.draw, this.pal, this.route, this.selected, this.from, this.to, this.cut, this.floor, this.pins) : super(repaint: Listenable.merge([camera, draw]));
+  _MapPainter(this.camera, this.draw, this.walk, this.pal, this.route, this.trail, this.leg, this.selected, this.from, this.to, this.cut, this.floor, this.pins) : super(repaint: Listenable.merge([camera, draw, walk]));
   final MapCamera camera;
   final Animation<double> draw;
+  final Animation<double> walk;
   final Pal pal;
-  final List<Offset> route;
+  final RouteShape route;
+  final Trail trail;
+  final List<Offset>? leg;
   final String? selected;
   final String? from;
   final String? to;
@@ -350,7 +422,9 @@ class _MapPainter extends CustomPainter {
     final layers = _Layers.of(pal);
     final scale = camera.scale;
     final look = camera.look;
-    final mesh = layers.mesh(look, {?selected, ?from, ?to}, cut, floor);
+    final chosen = pins.where((p) => p.picked).firstOrNull;
+    final plan = planOf(cut, floor);
+    final mesh = layers.mesh(look, {?selected, ?from, ?to}, cut, floor, chosen == null ? null : plan?.roomAt(chosen.at));
     final middle = look.flat(camera.center);
     void place() {
       canvas.save();
@@ -366,7 +440,7 @@ class _MapPainter extends CustomPainter {
     canvas.transform(Float64List.fromList(look.matrix));
     canvas.drawPicture(layers.picture);
     canvas.restore();
-    if (scale > 0.75) _streets(canvas, size, layers);
+    _streets(canvas, size, layers, scale);
     if (scale > 1.6) {
       for (final door in campusDoors) {
         final p = camera.toScreen(door);
@@ -374,15 +448,23 @@ class _MapPainter extends CustomPainter {
         canvas.drawCircle(p, 3, Paint()..color = pal.link);
       }
     }
+    if (scale > 2) _gates(canvas);
+    final runs = _runs(size);
+    _path(canvas, runs);
     place();
     canvas.drawVertices(mesh.solids, BlendMode.dst, Paint());
     canvas.restore();
-    _path(canvas);
+    _ghost(canvas, runs);
+    if (plan != null && scale > 3) {
+      for (final r in plan.rooms) {
+        if (r.kind == PlanKind.toilet) _badge(canvas, layers, camera.toScreen(r.area.center, floorBase(floor!)), 'toilet', 9);
+      }
+    }
     _pins(canvas, layers);
     final taken = <Offset>[];
     final marks = campusCenters.entries.toList()..sort((a, b) => (_on(b.key) ? 1 : 0) - (_on(a.key) ? 1 : 0));
     for (final e in marks) {
-      if (e.key == cut && pins.isNotEmpty) continue;
+      if (e.key == cut && (pins.isNotEmpty || plan != null)) continue;
       final p = camera.toScreen(e.value, e.key == cut ? floorBase(floor!) : heightOf(e.key));
       if (p.dx < -30 || p.dy < -30 || p.dx > size.width + 30 || p.dy > size.height + 30) continue;
       final on = _on(e.key);
@@ -393,12 +475,16 @@ class _MapPainter extends CustomPainter {
       canvas.drawCircle(p, r, Paint()..color = on ? pal.link : pal.surface);
       final text = layers.text(e.key, on ? 17 : 14, on ? pal.onLink : pal.link, FontWeight.w700);
       text.paint(canvas, p - text.size.center(Offset.zero));
+      if (scale > 1.5 && route.isEmpty && cut == null && _canteens.contains(e.key)) _badge(canvas, layers, p + Offset(r + 9, r + 3), 'food', 10);
     }
-    if (scale > 1.1) {
+    if (scale > 1) {
       for (final (i, (name, shape)) in extraShapes.indexed) {
         final p = camera.toScreen(boundsOf(shape).center, campusBlocks[campusBlocks.length - campusShapes.length - extraShapes.length + i].height);
+        if (taken.any((t) => (t - p).distance < 34)) continue;
+        _badge(canvas, layers, p, name.startsWith('Общежитие') ? 'bed' : 'sport', 12);
+        if (scale < 2.4) continue;
         final text = layers.text(name, 11, pal.muted, FontWeight.w500);
-        if (!taken.any(Rect.fromCenter(center: p, width: text.width, height: text.height).inflate(20).contains)) text.paint(canvas, p - text.size.center(Offset.zero));
+        text.paint(canvas, p + Offset(-text.width / 2, 15));
       }
     }
   }
@@ -431,13 +517,43 @@ class _MapPainter extends CustomPainter {
     }
   }
 
+  static final Set<String> _canteens = {for (final f in foodPlaces) f.building};
+
+  void _badge(Canvas canvas, _Layers layers, Offset at, String icon, double radius) {
+    canvas.drawCircle(at, radius + 1.5, Paint()..color = pal.surface);
+    canvas.drawCircle(at, radius, Paint()..color = pal.link);
+    final sign = layers.sign(icon, radius * 1.25, pal.onLink);
+    sign.paint(canvas, at - sign.size.center(Offset.zero));
+  }
+
+  bool _onWay(Offset at) {
+    for (var i = 0; i + 1 < route.points.length; i++) {
+      if (route.inside.contains(i)) continue;
+      final a = route.points[i], d = route.points[i + 1] - a;
+      if (d.distance < 40) continue;
+      final t = (((at - a).dx * d.dx + (at - a).dy * d.dy) / d.distanceSquared).clamp(0.0, 1.0);
+      if ((a + d * t - at).distance < 45) return true;
+    }
+    return false;
+  }
+
   bool _on(String id) => id == selected || id == from || id == to;
 
-  void _streets(Canvas canvas, Size size, _Layers layers) {
+  void _streets(Canvas canvas, Size size, _Layers layers, double scale) {
+    if (scale < 1.5 && route.isEmpty) return;
     final color = pal.muted;
+    final view = Offset.zero & size;
+    final best = <String, (Offset, int, double)>{};
     for (final (name, x, y, angle) in mapStreets) {
-      final p = camera.toScreen(Offset(x.toDouble(), y.toDouble()));
-      if (p.dx < -60 || p.dy < -60 || p.dx > size.width + 60 || p.dy > size.height + 60) continue;
+      final at = Offset(x.toDouble(), y.toDouble());
+      if (scale < 1.5 && !_onWay(at)) continue;
+      final p = camera.toScreen(at);
+      if (!view.contains(p)) continue;
+      final far = (p - view.center).distance;
+      if (best[name] case final old? when old.$3 <= far) continue;
+      best[name] = (p, angle, far);
+    }
+    for (final MapEntry(key: name, value: (p, angle, _)) in best.entries) {
       canvas.save();
       canvas.translate(p.dx, p.dy);
       final way = camera.look.flat(Offset.fromDirection(angle * pi / 180)).direction;
@@ -448,38 +564,110 @@ class _MapPainter extends CustomPainter {
     }
   }
 
-  void _path(Canvas canvas) {
-    if (route.length < 2) return;
-    final path = ui.Path()..addPolygon([for (final p in route) camera.toScreen(p)], false);
-    var shown = path;
-    if (draw.value < 1) {
-      final metric = path.computeMetrics().first;
-      shown = metric.extractPath(0, metric.length * Motion.soft.transform(draw.value));
+  void _gates(Canvas canvas) {
+    for (final gate in campusGates) {
+      final p = camera.toScreen(gate);
+      canvas.drawCircle(p, 7, Paint()..color = pal.danger);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: p, width: 8, height: 2.6), const Radius.circular(1)), Paint()..color = pal.surface);
     }
+  }
+
+  List<(List<Offset>, bool)> _runs(Size size) {
+    if (route.isEmpty) return const [];
+    final seen = (Offset.zero & size).inflate(60);
+    final out = <(List<Offset>, bool)>[];
+    final end = draw.value < 1 ? trail.length * Motion.soft.transform(draw.value) : trail.length;
+    var gone = 0.0;
+    var open = false;
+    for (var i = 0; i + 1 < route.points.length && gone < end; i++) {
+      final a = route.points[i], b = route.points[i + 1];
+      final span = (b - a).distance;
+      final p = camera.toScreen(a), q = camera.toScreen(gone + span > end ? Offset.lerp(a, b, (end - gone) / span)! : b);
+      gone += span;
+      if (!seen.overlaps(Rect.fromPoints(p, q).inflate(1))) {
+        open = false;
+        continue;
+      }
+      final inner = route.inside.contains(i);
+      if (!open || out.last.$2 != inner) out.add(([p], inner));
+      out.last.$1.add(q);
+      open = true;
+    }
+    return out;
+  }
+
+  void _path(Canvas canvas, List<(List<Offset>, bool)> runs) {
     final brush = Paint()
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    canvas.drawPath(
-      shown,
-      brush
-        ..strokeWidth = 9
-        ..color = pal.surface,
-    );
-    canvas.drawPath(
-      shown,
-      brush
-        ..strokeWidth = 5
-        ..color = pal.link,
-    );
-    for (final (p, on) in [(route.first, true), (route.last, draw.value == 1)]) {
+    for (final (width, color) in [(11.0, pal.surface), (6.0, pal.link)]) {
+      for (final (points, inner) in runs) {
+        if (inner) continue;
+        canvas.drawPath(
+          ui.Path()..addPolygon(points, false),
+          brush
+            ..strokeWidth = width
+            ..color = color,
+        );
+      }
+    }
+  }
+
+  void _ghost(Canvas canvas, List<(List<Offset>, bool)> runs) {
+    if (route.isEmpty) return;
+    for (final (points, inner) in runs) {
+      final dots = <Offset>[];
+      for (final metric in (ui.Path()..addPolygon(points, false)).computeMetrics()) {
+        for (var d = 0.0; d <= metric.length && dots.length < 400; d += 10) {
+          dots.add(metric.getTangentForOffset(d)!.position);
+        }
+      }
+      void spots(double width, Color color) => canvas.drawPoints(
+            ui.PointMode.points,
+            dots,
+            Paint()
+              ..strokeCap = StrokeCap.round
+              ..strokeWidth = width
+              ..color = color,
+          );
+      if (inner) spots(8, pal.surface);
+      spots(inner ? 5 : 4, pal.link);
+    }
+    if (leg case final leg?) {
+      final brush = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      final path = ui.Path()..addPolygon([for (final p in leg) camera.toScreen(p)], false);
+      canvas.drawPath(
+        path,
+        brush
+          ..strokeWidth = 13
+          ..color = pal.surface,
+      );
+      canvas.drawPath(
+        path,
+        brush
+          ..strokeWidth = 8
+          ..color = pal.link,
+      );
+    }
+    for (final (p, on) in [(route.points.first, true), (route.points.last, draw.value == 1)]) {
       if (!on) continue;
       final at = camera.toScreen(p);
+      canvas.drawCircle(at, 9, Paint()..color = pal.surface);
       canvas.drawCircle(at, 7, Paint()..color = pal.link);
-      canvas.drawCircle(at, 3.5, Paint()..color = pal.surface);
+      canvas.drawCircle(at, 3, Paint()..color = pal.surface);
+    }
+    if (walk.value > 0) {
+      final at = camera.toScreen(trail.at(walk.value * trail.length));
+      canvas.drawCircle(at, 22, Paint()..color = pal.link.withValues(alpha: 0.22));
+      canvas.drawCircle(at, 12, Paint()..color = pal.surface);
+      canvas.drawCircle(at, 9, Paint()..color = pal.link);
     }
   }
 
   @override
-  bool shouldRepaint(_MapPainter old) => old.pal != pal || old.route != route || old.selected != selected || old.from != from || old.to != to || old.cut != cut || old.floor != floor || !listEquals(old.pins, pins);
+  bool shouldRepaint(_MapPainter old) => old.pal != pal || !listEquals(old.route.points, route.points) || !listEquals(old.leg, leg) || old.selected != selected || old.from != from || old.to != to || old.cut != cut || old.floor != floor || !listEquals(old.pins, pins);
 }

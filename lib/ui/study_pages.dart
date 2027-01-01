@@ -144,7 +144,7 @@ class AcademicPage extends StatelessWidget {
           RowsCard(children: [
             for (final p in calendar.periods)
               MenuRow(
-                icon: switch (p.kind) { 'exams' => 'session', 'credits' => 'exam', 'break' => 'sun', _ => 'lecture' },
+                icon: switch (p.kind) { 'exams' => 'session', 'credits' => 'exam', 'break' => 'sun', 'practice' => 'computer', 'diploma' => 'pencil', _ => 'lecture' },
                 title: periodName[p.kind] ?? p.kind,
                 detail: '${formatDayDate(parseYmd(p.from)!)} – ${formatDayDate(parseYmd(p.to)!)}',
                 trailing: identical(p, period) ? Text('сейчас'.cased, style: T.caption.copyWith(color: c.link)) : const SizedBox(width: 0),

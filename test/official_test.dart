@@ -109,7 +109,7 @@ void main() {
         'Journal/JournalStudentPasses' => {
             'passes': [for (final hour in [1, 2]) {'dis': day.lesson.lesson.subject, 'type': 'Лек ', 'date': date, 'hour': hour, 'value': 'Н  '}],
           },
-        'Journals/Stat/Attendance' => {'stat': [{'percent': 98, 'totalHours': 100}]},
+        'Journals/Stat/Attendance' => {'stat': [{'percent': 98, 'totalHours': 100, 'withReason': 1, 'withoutReason': 1}]},
         'Feed' => {'feed': <Object>[]},
         _ => null,
       };
@@ -146,7 +146,7 @@ void main() {
 
     await pumpApp(tester, c);
     await go(tester, '/attendance');
-    expect(find.textContaining('2 ЧАСА'), findsOneWidget);
+    expect(find.textContaining('2 ЧАСА, БЕЗ ПРИЧИНЫ 1'), findsOneWidget);
     await tester.tap(find.text('Перенести в мои пропуски'));
     await tester.pumpAndSettle();
     expect(c.store.marks.value.single.visit, Visit.absent);

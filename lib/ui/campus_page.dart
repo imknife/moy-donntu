@@ -8,7 +8,9 @@ import '../data/specs.dart';
 import '../domain/campus.dart';
 import '../domain/campus_map.dart';
 import '../domain/campus_places.dart';
+import '../domain/campus_plans.dart';
 import '../domain/campus_route.dart';
+import '../domain/campus_walk.dart';
 import '../domain/directory.dart';
 import '../domain/schedule.dart';
 import '../domain/time_utils.dart';
@@ -24,6 +26,7 @@ import 'pay_page.dart';
 import 'scope.dart';
 import 'theme.dart';
 import 'type_settings.dart';
+import 'widgets.dart' show SegmentedPill;
 
 class NextWalk {
   const NextWalk(this.from, this.to, this.lesson, this.today, this.day);
@@ -76,7 +79,14 @@ class _CampusPageState extends State<CampusPage> {
   late int? _floor = _floorFor(_to ?? _picked);
   String? _pinning;
   _Side? _side;
+  RouteSide? _by;
+  int? _leg;
+  bool _touring = false;
   bool _searching = false;
+
+  RouteShape get _shape => _from?.building == _to?.building ? RouteShape.none : routeShape(_from?.building, _to?.building, _by);
+
+  List<WalkStep> _stepsOf(RouteShape shape) => shape.isEmpty ? const [] : walkSteps(shape, _from!.building, _to!.building);
 
   bool get _routing => _from != null || _to != null;
 
@@ -120,6 +130,8 @@ class _CampusPageState extends State<CampusPage> {
     _closeSearch();
     setState(() {
       _pinning = null;
+      _by = null;
+      _leg = null;
       switch (side) {
         case _Side.from:
           _from = spot;
@@ -137,6 +149,8 @@ class _CampusPageState extends State<CampusPage> {
 
   void _route(Spot? from, Spot? to) {
     setState(() {
+      _by = null;
+      _leg = null;
       _from = from;
       _to = to;
       _picked = null;
@@ -148,6 +162,8 @@ class _CampusPageState extends State<CampusPage> {
 
   void _clear() {
     setState(() {
+      _by = null;
+      _leg = null;
       _from = null;
       _to = null;
       _picked = null;
@@ -179,15 +195,15 @@ class _CampusPageState extends State<CampusPage> {
     if (spot != null) {
       if (!inside(at, campusShapes[building]!)) return true;
       HapticFeedback.mediumImpact();
-      store.setCampus(store.campus.value.withPin(spot, at));
+      store.setCampus(store.campus.value.withPin(spot, planOf(building, _floor)?.roomAt(at)?.area.center ?? at));
       setState(() => _pinning = null);
       return true;
     }
     if (_to != null) return false;
     String? best;
     var near = reach;
-    for (final e in store.campus.value.pinsOf(building, _floor!).entries) {
-      final d = (e.value - at).distance;
+    for (final e in _known(building, _floor!).entries) {
+      final d = (planOf(building, _floor)?.roomAt(at)?.room ?? '') == e.key ? 0.0 : (e.value - at).distance;
       if (d < near) (best, near) = (e.key, d);
     }
     if (best == null) return inside(at, campusShapes[building]!);
@@ -210,7 +226,7 @@ class _CampusPageState extends State<CampusPage> {
     _field.requestFocus();
   }
 
-  static const double _height = 0.42;
+  static const double _height = 0.34;
 
   @override
   Widget build(BuildContext context) {
@@ -232,6 +248,7 @@ class _CampusPageState extends State<CampusPage> {
         resizeToAvoidBottomInset: false,
         body: LayoutBuilder(builder: (context, box) {
           final bottom = box.maxHeight * _height;
+          final shape = _shape;
           return Stack(children: [
             Positioned.fill(
               child: ListenableBuilder(
@@ -242,6 +259,9 @@ class _CampusPageState extends State<CampusPage> {
                 selected: _picked?.building,
                 from: _from?.building == _to?.building ? null : _from?.building,
                 to: _to?.building,
+                route: shape,
+                leg: _leg == null ? null : _stepsOf(shape)[_leg!].line,
+                onTour: (on) => setState(() => _touring = on),
                 padding: EdgeInsets.fromLTRB(28, safe.top + 84, 28, bottom + 16),
                 onTap: (id) {
                   if (id == null) return;
@@ -253,7 +273,7 @@ class _CampusPageState extends State<CampusPage> {
                 pins: open == null || _floor == null ? const [] : _pins(context, open, _floor!),
               )),
             ),
-            Positioned(left: 18, top: safe.top + 66, child: IgnorePointer(child: Text('© OpenStreetMap', style: T.micro.copyWith(color: c.muted)))),
+            Positioned(left: 18, top: safe.top + 66, child: IgnorePointer(child: Text(open != null && planOf(open.building, _floor) != null ? '© OpenStreetMap, план donntu.ru' : '© OpenStreetMap', style: T.micro.copyWith(color: c.muted)))),
             Positioned(
               right: 12,
               top: safe.top + 72,
@@ -262,7 +282,7 @@ class _CampusPageState extends State<CampusPage> {
             DraggableScrollableSheet(
               controller: _sheet,
               initialChildSize: _height,
-              minChildSize: 0.16,
+              minChildSize: 0.1,
               maxChildSize: 0.88,
               snap: true,
               snapSizes: const [_height],
@@ -298,10 +318,12 @@ class _CampusPageState extends State<CampusPage> {
     );
   }
 
+  Map<String, Offset> _known(String building, int floor) => {...?planOf(building, floor)?.named, ...context.app.store.campus.value.pinsOf(building, floor)};
+
   List<RoomPin> _pins(BuildContext context, Spot open, int floor) {
     final free = _freeNow(context);
     return [
-      for (final e in context.app.store.campus.value.pinsOf(open.building, floor).entries) RoomPin(e.key, e.value, free: free.containsKey(e.key), picked: e.key == open.room),
+      for (final e in _known(open.building, floor).entries) RoomPin(e.key, e.value, free: free.containsKey(e.key), picked: e.key == open.room),
     ];
   }
 
@@ -394,62 +416,66 @@ class _CampusPageState extends State<CampusPage> {
       if (walk != null)
         NextStrip(
           label: '${walk.today ? 'Следующая пара' : 'Ближайшая пара'} в ${shortTime(walk.lesson.bell.start)}',
-          title: '${walk.to.title}, ${walk.lesson.lesson.subject}',
+          title: walk.to.title,
           value: _walkText(walk.from, walk.to),
           onTap: () => walk.from == null || walk.from!.building == walk.to.building ? _choose(walk.to) : _route(walk.from, walk.to),
         ),
       if (walk != null && moves.isNotEmpty) ...[
         FlowHead(walk.today ? 'Переходы сегодня' : 'Переходы в этот день'),
-        for (final m in moves)
-          FlowLine(
-            icon: 'walk',
-            title: '${m.from.title} → ${m.to.title}',
-            detail: [minutesToTime(m.start), if (m.minutes != null) '${m.minutes} мин пешком', m.late ? 'перемена ${m.pause} мин, можно не успеть' : 'перемена ${m.pause} мин'].join(', '),
-            onTap: () => _route(m.from, m.to),
-          ),
+        FlowTiles([
+          for (final m in moves)
+            FlowTile(
+              icon: 'walk',
+              title: '${m.from.title} → ${m.to.title}',
+              value: m.minutes == null ? '' : '${m.minutes} мин',
+              note: m.late ? 'Не успеть' : minutesToTime(m.start),
+              alert: m.late,
+              onTap: () => _route(m.from, m.to),
+            ),
+        ]),
       ],
       if (free.isNotEmpty) ...[
         FlowHead('Свободно сейчас', value: '${free.length}'),
-        for (final e in free.take(4))
-          FlowLine(
-            lead: floorOf(e.key) == null ? null : LeadMark('${floorOf(e.key)}', note: 'этаж'),
-            icon: floorOf(e.key) == null ? 'room' : null,
-            title: e.key,
-            detail: [buildingName(e.key.split('.').first), e.value == null ? 'до конца дня' : 'до ${minutesToTime(e.value!)}'].join(', '),
-            onTap: () => _choose(Spot(e.key.split('.').first, room: e.key)),
-          ),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: PrimaryButton(label: 'Все свободные', secondary: true, onTap: () => context.open('rooms'))),
+        FlowTiles(columns: 3, [
+          for (final e in free.take(5)) FlowTile(icon: 'room', title: e.key, note: e.value == null ? '' : 'до ${minutesToTime(e.value!)}', onTap: () => _choose(Spot(e.key.split('.').first, room: e.key))),
+          FlowTile(icon: 'more', title: 'Все', onTap: () => context.open('rooms')),
+        ]),
       ],
       const FlowHead('Корпуса'),
-      for (final b in allBuildings)
-        FlowLine(
-          lead: LeadMark(b.id),
-          title: b.address ?? '',
-          detail: [_roomCount(b.id), if (campusFloors[b.id] case final n?) '$n ${plural(n, 'этаж', 'этажа', 'этажей')}'].join(', '),
-          onTap: () => _choose(Spot(b.id)),
-        ),
-      const FlowRule(),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+        child: Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final b in allBuildings)
+            Tap(
+              label: '${buildingName(b.id)}, ${b.address ?? ''}',
+              onTap: () => _choose(Spot(b.id)),
+              child: Container(
+                width: 52,
+                height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: c.surface, border: Border.all(color: c.link, width: 2)),
+                child: ExcludeSemantics(child: FittedBox(child: Text(b.id, style: T.heading.copyWith(color: c.link)))),
+              ),
+            ),
+        ]),
+      ),
       const FlowHead('Рядом'),
-      FlowLine(icon: 'food', title: 'Столовая и буфеты', onTap: () => context.open('food')),
-      FlowLine(icon: 'knowledge', title: 'Библиотека', detail: 'Корпус 2, 1 этаж', onTap: () => _choose(const Spot('2', room: '2.134'))),
-      if (free.isEmpty) FlowLine(icon: 'room', title: 'Свободные аудитории', onTap: () => context.open('rooms')),
-      FlowLine(icon: 'bed', title: 'Общежития', detail: 'Адреса, цена, правила', onTap: () => context.open('dorms')),
-      for (final (name, shape) in extraShapes)
-        if (!name.startsWith('Общежитие')) FlowLine(icon: 'pin', title: name, chevron: false, onTap: () => _map.currentState?.fit(boundsOf(shape).inflate(60))),
-      Padding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 0), child: Text('Здания и дороги: © OpenStreetMap', style: T.micro.copyWith(color: c.muted))),
+      FlowTiles(columns: 3, [
+        FlowTile(icon: 'food', title: 'Поесть', onTap: () => context.open('food')),
+        FlowTile(icon: 'knowledge', title: 'Библиотека', onTap: () => _choose(const Spot('2', room: '2.134'))),
+        FlowTile(icon: 'bed', title: 'Общежития', onTap: () => context.open('dorms')),
+        if (free.isEmpty) FlowTile(icon: 'room', title: 'Свободно', onTap: () => context.open('rooms')),
+        for (final (name, shape) in extraShapes)
+          if (!name.startsWith('Общежитие')) FlowTile(icon: 'sport', title: name.split(' ').last.replaceFirstMapped(RegExp('^.'), (m) => m[0]!.toUpperCase()), onTap: () => _map.currentState?.fit(boundsOf(shape).inflate(60))),
+      ]),
     ];
-  }
-
-  String _roomCount(String id) {
-    final n = roomsOf(id).length;
-    return '$n ${plural(n, 'кабинет', 'кабинета', 'кабинетов')}';
   }
 
   String _walkText(Spot? from, Spot to) {
     if (from == null) return spotDetail(to);
     if (from.building == to.building) return 'Тот же корпус, ${spotDetail(to)}'.replaceFirst('${buildingName(to.building)}, ', '');
     final walk = campusPathWalk(from.building, to.building);
-    return walk == null ? spotDetail(to) : '${walk.minutes} мин пешком из корпуса ${from.building}';
+    return walk == null ? spotDetail(to) : '${walk.minutes} мин из корпуса ${from.building}';
   }
 
   List<Widget> _placeSheet(BuildContext context, Spot spot) {
@@ -527,10 +553,10 @@ class _CampusPageState extends State<CampusPage> {
           padding: const EdgeInsets.fromLTRB(20, 6, 8, 2),
           child: Row(children: [
             Expanded(child: Text('${floorTitle(floor)}, ${list.length} ${plural(list.length, 'кабинет', 'кабинета', 'кабинетов')}', style: T.heading.copyWith(color: context.pal.text))),
-            FloorPlanButton(building: spot.building, floor: floor),
+            if (planOf(spot.building, floor) == null) FloorPlanButton(building: spot.building, floor: floor),
           ]),
         ),
-        if (room != null)
+        if (room != null && planOf(spot.building, floor)?.named[room] == null)
           FlowLine(
             icon: 'pin',
             title: mine.containsKey(room) ? 'Убрать $room с карты' : 'Отметить $room на карте',
@@ -589,22 +615,7 @@ class _CampusPageState extends State<CampusPage> {
       ),
       const SizedBox(height: 12),
       ...switch (summary) {
-        RouteWalk() => [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                Text('${summary.minutes + stairs} мин', style: T.display.copyWith(color: c.text, fontSize: 28, height: 1.2)),
-                const SizedBox(width: 10),
-                Expanded(child: Text(summary.meters < 1000 ? '${summary.meters} м' : '${(summary.meters / 1000).toStringAsFixed(1).replaceFirst('.', ',')} км', style: T.body.copyWith(color: c.muted))),
-                if (lesson != null) Text('выйти до ${minutesToTime(lesson.bell.startMinutes - summary.minutes - stairs)}'.cased, style: T.captionSemi.copyWith(color: c.link)),
-              ]),
-            ),
-            FlowSteps(steps: [
-              FlowStep(title: 'Выйти из корпуса ${from!.building}', detail: from.room == null ? '' : 'Кабинет ${from.room}', done: true),
-              FlowStep(title: 'Дойти до корпуса ${to!.building}', detail: anyBuilding(to.building)?.address ?? ''),
-              if (to.room != null) FlowStep(title: _climb(to.room!), detail: [roomNote(to.room!), if (stairs > 0) 'около $stairs мин на лестницы'].join(', ')),
-            ]),
-          ],
+        RouteWalk() => _walkSheet(context, summary, stairs, lesson),
         RouteSame() => [
             FlowLine(icon: 'walk', title: to?.room == null ? 'Это один корпус' : _climb(to!.room!), detail: to?.room == null ? '' : 'Из корпуса выходить не нужно'),
           ],
@@ -623,9 +634,123 @@ class _CampusPageState extends State<CampusPage> {
     ];
   }
 
+  List<Widget> _walkSheet(BuildContext context, RouteWalk summary, int stairs, DayLesson? lesson) {
+    final c = context.pal;
+    final from = _from!, to = _to!;
+    final shape = _shape;
+    final sides = routeSides(from.building, to.building);
+    final ways = sides.keys.toList();
+    final minutes = shape.isEmpty ? summary.minutes : shape.minutes;
+    final meters = shape.isEmpty ? summary.meters : shape.meters;
+    final steps = _stepsOf(shape);
+    return [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
+        child: Row(children: [
+          Expanded(
+            child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 10, children: [
+              Text('${minutes + stairs} мин', style: T.display.copyWith(color: c.text, fontSize: 28, height: 1.2)),
+              Text(metersText(meters), style: T.body.copyWith(color: c.muted)),
+              if (lesson != null) Text('выйти до ${minutesToTime(lesson.bell.startMinutes - minutes - stairs)}'.cased, style: T.captionSemi.copyWith(color: c.link)),
+            ]),
+          ),
+          if (!shape.isEmpty && context.motionEnabled)
+            Semantics(container: true, child: Tap(
+              label: _touring ? 'Остановить показ' : 'Показать путь',
+              onTap: () {
+                if (_touring) return _map.currentState?.endTour();
+                setState(() => _leg = null);
+                _rest();
+                WidgetsBinding.instance.addPostFrameCallback((_) => _map.currentState?.tour());
+              },
+              child: Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: _touring ? c.link : c.tint),
+                child: AppIcon(_touring ? 'stop' : 'play', size: 20, color: _touring ? c.onLink : c.link),
+              ),
+            )),
+        ]),
+      ),
+      if (ways.length == 2)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+          child: SegmentedPill(
+            options: [for (final way in ways) '${way == RouteSide.yard ? 'Двором' : 'Улицей'} ${sides[way]!.minutes} мин'],
+            value: max(0, ways.indexOf(_by ?? doorSide(shape.doors.$1))),
+            height: 38,
+            onChanged: (i) => setState(() {
+              _by = ways[i];
+              _leg = null;
+            }),
+          ),
+        ),
+      if (steps.isEmpty)
+        FlowSteps(steps: [
+          FlowStep(title: 'Выйти из корпуса ${from.building}', detail: from.room == null ? '' : 'Кабинет ${from.room}', done: true),
+          FlowStep(title: 'Дойти до корпуса ${to.building}', detail: anyBuilding(to.building)?.address ?? ''),
+        ])
+      else ...[
+        _TurnLine(icon: 'room', title: 'Выйти ${leaveBy(shape.doors.$1)}'.trim(), ),
+        for (final (i, s) in steps.indexed)
+          _TurnLine(
+            icon: switch (s.turn) { Turn.start || Turn.straight => 'ahead', Turn.left => 'left', Turn.right => 'right', Turn.around => 'around', Turn.inside => 'inside' },
+            title: s.title,
+            detail: s.detail,
+            selected: _leg == i,
+            onTap: () {
+              setState(() => _leg = _leg == i ? null : i);
+              _rest();
+            },
+          ),
+        _TurnLine(icon: 'pin', title: 'Войти ${enterBy(shape.doors.$2)}'.trim(), strong: true),
+      ],
+      if (to.room != null) _TurnLine(icon: 'chart', title: _climb(to.room!), detail: roomNote(to.room!)),
+    ];
+  }
+
   String _climb(String room) {
     final floor = floorOf(room);
     return floor == null ? 'Найти кабинет $room' : (floor == 0 ? 'Цокольный этаж, $room' : 'Подняться на $floor этаж, $room').replaceFirst('Подняться на 1 этаж', '1 этаж');
+  }
+}
+
+class _TurnLine extends StatelessWidget {
+  const _TurnLine({required this.icon, required this.title, this.detail = '', this.selected = false, this.strong = false, this.onTap});
+  final String icon;
+  final String title;
+  final String detail;
+  final bool selected;
+  final bool strong;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.pal;
+    final line = Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      margin: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(color: selected ? c.tint : null, borderRadius: rounded(14)),
+      child: Row(children: [
+        Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: strong || selected ? c.link : c.tint),
+          child: AppIcon(icon, size: 17, color: strong || selected ? c.onLink : c.link),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: T.subject.copyWith(color: c.text)),
+            if (detail.isNotEmpty) Text(detail, style: T.caption.copyWith(color: c.muted)),
+          ]),
+        ),
+      ]),
+    );
+    return onTap == null ? Semantics(container: true, child: line) : Tap(label: detail.isEmpty ? title : '$title, $detail', onTap: onTap!, child: line);
   }
 }
 

@@ -14,7 +14,7 @@ const kindLabel = <String, String>{
 
 const int windowMin = 60;
 
-const periodLabel = <String, String>{'credits': 'Зачётная неделя', 'exams': 'Сессия', 'break': 'Каникулы', 'unpublished': 'Расписание ещё не вышло'};
+const periodLabel = <String, String>{'credits': 'Зачётная неделя', 'exams': 'Сессия', 'break': 'Каникулы', 'practice': 'Практика', 'diploma': 'Дипломная работа', 'unpublished': 'Расписание ещё не вышло'};
 
 class DayLesson {
   const DayLesson({required this.key, required this.num, required this.bell, required this.lesson, required this.override, required this.overrideNote, required this.change});

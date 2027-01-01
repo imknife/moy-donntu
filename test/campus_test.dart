@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -9,6 +10,8 @@ import 'package:flutter_lab/data/app_controller.dart';
 import 'package:flutter_lab/domain/campus.dart';
 import 'package:flutter_lab/domain/campus_map.dart';
 import 'package:flutter_lab/domain/campus_places.dart';
+import 'package:flutter_lab/domain/campus_plans.dart';
+import 'package:flutter_lab/domain/campus_walk.dart';
 import 'package:flutter_lab/ui/campus_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -74,9 +77,85 @@ void main() {
   test('маршруты есть между всеми корпусами на карте', () {
     for (final a in campusShapes.keys) {
       for (final b in campusShapes.keys) {
-        if (a != b) expect(routeLine(a, b).length, greaterThan(1), reason: '$a → $b');
+        if (a != b) expect(routeShape(a, b).points.length, greaterThan(1), reason: '$a → $b');
       }
     }
+  });
+
+  test('маршруты обходят здания и не проходят через закрытые ворота', () {
+    final walls = [for (final b in campusBlocks) (boundsOf(b.ring), b)];
+    for (final a in campusShapes.keys) {
+      for (final b in campusShapes.keys) {
+        if (a == b) continue;
+        for (final side in [null, ...RouteSide.values]) {
+          final route = routeShape(a, b, side);
+          for (var i = 0; i + 1 < route.points.length; i++) {
+            if (route.inside.contains(i)) continue;
+            final p = route.points[i], q = route.points[i + 1];
+            final count = max(1, (q - p).distance.ceil());
+            for (var k = 0; k <= count; k++) {
+              final at = Offset.lerp(p, q, k / count)!;
+              if (campusDoors.any((d) => (d - at).distance < 3)) continue;
+              for (final (box, block) in walls) {
+                if (!box.contains(at)) continue;
+                expect(inside(at, block.ring), isFalse, reason: '$a → $b $side: $at в здании ${block.id} ${block.center}');
+              }
+              expect(campusGates.any((g) => (g - at).distance < 2), isFalse, reason: '$a → $b $at');
+            }
+          }
+        }
+      }
+    }
+  });
+
+  test('шаги маршрута складываются в его длину и не повторяют ориентир', () {
+    for (final a in campusShapes.keys) {
+      for (final b in campusShapes.keys) {
+        if (a == b) continue;
+        final route = routeShape(a, b);
+        final steps = walkSteps(route, a, b);
+        expect(steps.length, inInclusiveRange(1, 10), reason: '$a → $b ${steps.map((s) => s.title)}');
+        expect(steps.fold(0, (n, s) => n + s.meters), closeTo(route.meters, route.meters * 0.14 + 8), reason: '$a → $b');
+        expect(steps.any((s) => s.detail == 'Мимо корпуса $a' || s.detail == 'Мимо корпуса $b'), isFalse);
+      }
+    }
+    expect(alongStreet('проспект Садовый'), 'по Садовому проспекту');
+    expect(alongStreet('улица Красноармейская'), 'по Красноармейской улице');
+    expect(alongStreet('улица Артёма'), 'по улице Артёма');
+    expect(alongStreet('бульвар Пушкина'), 'по бульвару Пушкина');
+  });
+
+  test('двор и улица отличаются входами', () {
+    final sides = routeSides('1', '2');
+    expect(sides[RouteSide.street]!.meters, lessThan(sides[RouteSide.yard]!.meters));
+    expect(sides[RouteSide.yard]!.doors, ('e1', 'e2'));
+    expect(routeSides('4', '5'), isEmpty);
+    expect(routeSides(null, '5'), isEmpty);
+  });
+
+  testWidgets('показ пути ведёт камеру и останавливается', (tester) async {
+    await start(tester);
+    await open(tester, '/campus?from=8&to=9');
+    final camera = tester.widget<CampusMap>(find.byType(CampusMap)).camera;
+    final before = camera.center;
+    await photo(tester, 'before');
+    await tester.tap(find.bySemanticsLabel('Показать путь'));
+    await settle(tester);
+    await settle(tester);
+    expect((camera.center - before).distance, greaterThan(5));
+    await photo(tester, 'tour');
+    await tester.tap(find.bySemanticsLabel('Остановить показ'));
+    await settle(tester);
+    expect(find.bySemanticsLabel('Показать путь'), findsOneWidget);
+    await tester.tap(find.textContaining('Улицей'));
+    await settle(tester);
+    await photo(tester, 'street');
+    await tester.drag(find.textContaining('Выйти '), const Offset(0, -300));
+    await settle(tester);
+    await tester.tap(find.textContaining('Артёма').first);
+    await settle(tester);
+    await photo(tester, 'leg');
+    expect(tester.takeException(), isNull);
   });
 
   test('этаж показан только там, где он известен', () {
@@ -129,8 +208,15 @@ void main() {
     await settle(tester);
     await tester.tap(find.textContaining('Большой актовый зал'));
     await settle(tester);
-    expect(find.text('Выйти из корпуса 4'), findsOneWidget);
+    expect(find.text('Выйти во двор'), findsOneWidget);
+    final sheet = find.ancestor(of: find.text('Выйти во двор'), matching: find.byType(ListView));
+    for (var i = 0; i < 12 && find.text('Подняться на 2 этаж, 1.213').evaluate().isEmpty; i++) {
+      await tester.drag(sheet, const Offset(0, -360));
+      await settle(tester);
+    }
     expect(find.text('Подняться на 2 этаж, 1.213'), findsOneWidget);
+    await tester.drag(find.text('Подняться на 2 этаж, 1.213'), const Offset(0, 900));
+    await settle(tester);
     await tester.tap(find.bySemanticsLabel('Убрать маршрут'));
     await settle(tester);
     expect(find.text('Корпуса'), findsOneWidget);
@@ -201,6 +287,29 @@ void main() {
     expect(stairsTime(null, null), 0);
     expect(stairsTime(1, 0), 0);
     expect(stairsTime(6, 3), 3);
+  });
+
+  test('планы этажей ложатся на контур корпуса', () {
+    for (final (building, floor, count, named) in [('1', 1, 48, 2), ('1', 3, 50, 2), ('1', 4, 25, 1), ('2', 2, 25, 3), ('2', 3, 25, 2)]) {
+      final plan = planOf(building, floor)!;
+      final box = boundsOf(campusShapes[building]!).inflate(1);
+      expect(plan.rooms.length, greaterThanOrEqualTo(count - 8), reason: '$building.$floor');
+      expect(plan.named.length, named);
+      for (final r in plan.rooms) {
+        expect(box.contains(r.area.topLeft) && box.contains(r.area.bottomRight - const Offset(0.01, 0.01)), isTrue, reason: '$building.$floor ${r.area}');
+        expect(inside(r.area.center, plan.outline.ring), isTrue, reason: '$building.$floor ${r.area}');
+        for (final other in plan.rooms) {
+          if (identical(r, other)) continue;
+          final common = r.area.intersect(other.area);
+          expect(common.width > 0.35 && common.height > 0.35, isFalse, reason: '$building.$floor ${r.area} ${other.area}');
+        }
+      }
+      for (final e in plan.named.entries) {
+        expect(floorOf(e.key), floor);
+        expect(plan.roomAt(e.value)!.room, e.key);
+      }
+    }
+    expect(planOf('8', 1), isNull);
   });
 
   testWidgets('кабинет отмечается на срезе этажа и находится нажатием', (tester) async {
@@ -307,6 +416,11 @@ void main() {
         ('room', '/room?room=8.605'),
         ('food', '/food'),
         ('floor', '/campus?building=8.605'),
+        ('plan1', '/campus?building=1.113'),
+        ('plan3', '/campus?building=1.317'),
+        ('plan4', '/campus?building=1.408'),
+        ('plan22', '/campus?building=2.233'),
+        ('plan23', '/campus?building=2.335'),
       ]) {
         await open(tester, path);
         await photo(tester, '$mode-$name');

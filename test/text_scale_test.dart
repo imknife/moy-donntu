@@ -65,6 +65,12 @@ const routes = [
   '/quotas',
   '/stipend',
   '/budget',
+  '/aid',
+  '/aid-ground?id=16',
+  '/help',
+  '/library',
+  '/books',
+  '/news',
 ];
 
 Future<List<String>> collectErrors(WidgetTester tester, double scale, Future<void> Function() body) async {
